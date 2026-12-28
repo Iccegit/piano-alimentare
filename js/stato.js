@@ -18,7 +18,8 @@ function ordini(x) {
 }
 
 /** Dati facoltativi per stimare le quantita': presenti solo se validi. */
-export const profilo = p => ({ ...(Object.hasOwn(SESSI, p.sesso) ? { sesso: p.sesso } : {}), ...(Number.isInteger(p.nascita) && p.nascita > 1900 && p.nascita < 2200 ? { nascita: p.nascita } : {}), ...(Object.hasOwn(ATTIVITA, p.attivita) ? { attivita: p.attivita } : {}), ...(Object.hasOwn(OBIETTIVI, p.obiettivo) ? { obiettivo: p.obiettivo } : {}) });
+export const profilo = p => ({ ...(Object.hasOwn(SESSI, p.sesso) ? { sesso: p.sesso } : {}), ...(Number.isInteger(p.nascita) && p.nascita > 1900 && p.nascita < 2200 ? { nascita: p.nascita } : {}), ...(Object.hasOwn(ATTIVITA, p.attivita) ? { attivita: p.attivita } : {}), ...(Object.hasOwn(OBIETTIVI, p.obiettivo) ? { obiettivo: p.obiettivo } : {}),
+  ...(p.altezza >= 80 && p.altezza <= 230 ? { altezza: Number(p.altezza) } : {}), ...(p.peso >= 10 && p.peso <= 300 ? { peso: Number(p.peso) } : {}) });
 
 /** Controlla e ripulisce dati salvati o di un backup; lancia un errore se non sono utilizzabili. */
 export function normalizza(d) {

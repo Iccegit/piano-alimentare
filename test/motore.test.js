@@ -375,6 +375,19 @@ test('obiettivo: riduce solo agli adulti e mai sotto 1500 kcal; aumentare vale p
   assert.equal(Math.round(F.traguardo(chi(75, { attivita: 'sedentaria', obiettivo: 'dimagrire' }))), 1500);
   for (const eta of [8, 14, 17, 18]) assert.equal(k(chi(eta, { obiettivo: 'dimagrire' })), 0);
 });
+test('altezza e peso: equazioni di Henry, coerenti con la media EFSA; valgono anche oltre i 79 anni', () => {
+  assert.equal(Math.round(F.fabbisogno(chi(40, { altezza: 165, peso: 60 }))), Math.round((0.0342 * 60 + 2.10 * 1.65 - 0.0486) * 1.6 * T.KCAL_PER_MJ));
+  for (const [eta, sesso, altezza, peso] of [[17, 'f', 163, 56], [17, 'm', 175, 65], [12, 'f', 151, 41], [35, 'm', 177, 69], [35, 'f', 164, 59], [65, 'f', 160, 56]]) { const x = chi(eta, { sesso }), r = F.fabbisogno({ ...x, altezza, peso }) / F.fabbisogno(x); assert.ok(Math.abs(r - 1) < 0.05, `${sesso} ${eta}: ${r}`); }
+  assert.ok(F.fabbisogno(chi(85, { altezza: 160, peso: 55 })) > 1000); assert.equal(F.fabbisogno(chi(35, { altezza: 165 })), F.fabbisogno(chi(35)));
+});
+test('rimettersi in forma: poco meno, ai minorenni solo con peso noto e non basso', () => {
+  const quota = p => Math.round(100 * F.traguardo(p) / F.fabbisogno(p)), o = 'forma';
+  assert.equal(quota(chi(15, { obiettivo: o, altezza: 163, peso: 60 })), 95); assert.equal(quota(chi(15, { obiettivo: o })), 100); assert.equal(F.riduzioneNegata(chi(15, { obiettivo: o })), 'misure');
+  assert.equal(quota(chi(15, { obiettivo: o, altezza: 163, peso: 45 })), 100); assert.equal(F.riduzioneNegata(chi(15, { obiettivo: o, altezza: 163, peso: 45 })), 'basso');
+  assert.equal(quota(chi(15, { obiettivo: 'dimagrire', altezza: 163, peso: 60 })), 100); assert.equal(quota(chi(35, { obiettivo: o })), 95);
+  assert.equal(F.riduzioneNegata(chi(35, { obiettivo: 'dimagrire', altezza: 170, peso: 50 })), 'basso'); assert.equal(F.riduzioneNegata(chi(35, { obiettivo: 'aumentare', altezza: 170, peso: 50 })), null);
+  for (const p of [chi(15), chi(8)]) assert.ok(F.calibra(settimanaLibera(), { ...p, obiettivo: o, altezza: 150, peso: 60 }).carbo >= 1);
+});
 test('stima: solo dove il piano tace, con porzioni per eta\'', () => {
   const p = chi(35), q = (i, x = p, pasto = 'pranzo') => F.stima(i, x, pasto);
   assert.deepEqual(q(cibo('pasta')), { qta: 80, unita: 'g' }); assert.deepEqual(q(cibo('pasta'), chi(8)), { qta: 70, unita: 'g' }); assert.deepEqual(q(cibo('merluzzo', ['pesce']), chi(15)), { qta: 150, unita: 'g' });
@@ -389,15 +402,15 @@ test('calibra: la settimana si avvicina al fabbisogno, entro i limiti e senza to
   assert.ok(adulto.carbo > 1 && adulto.carbo <= 1.6 && adulto.proteina < adulto.carbo && adulto.media < F.fabbisogno(chi(35)));
   assert.ok(ragazza.carbo >= 1);
   const ricca = g.map(d => ({ z: { voci: [...d.z.voci, { pasto: 'merenda', ingredienti: [cibo('mandorle', [], { qta: 400, unita: 'g' })] }] } }));
-  assert.equal(F.calibra(ricca, chi(15)).carbo, 1); assert.equal(F.calibra(ricca, chi(35)).carbo, 0.8);
+  assert.equal(F.calibra(ricca, chi(15)).carbo, 1); assert.equal(F.calibra(ricca, chi(35)).carbo, 0.75);
   assert.equal(F.calibra(settimanaLibera({ qta: 30, unita: 'g' }), chi(35)).media, null, 'se il piano scrive le quantita\' non si compensa nulla');
   assert.equal(F.calibra(g, { id: 'z' }).carbo, 1);
 });
 test('stime nella spesa: "circa" solo dove serve; il menu non cambia e il profilo resta nel backup', () => {
   const s = conElenchi(); s.piani[0].menu.push({ giorno: null, pasto: 'merenda', componente: 'principale', opzioni: [{ nome: 'Pane', ingredienti: [cibo('pane')] }] });
   const prima = firma(s, S), m = generaMenu(s, S, 1), pane = () => calcolaSpesa(s, S, m).flatMap(l => l.voci).filter(v => v.nome === 'pane').map(v => quantita(v)).join();
-  assert.doesNotMatch(pane(), /circa/); Object.assign(s.persone[0], { sesso: 'm', nascita: ANNO - 40, attivita: 'normale', obiettivo: 'mantenere' });
+  assert.doesNotMatch(pane(), /circa/); Object.assign(s.persone[0], { sesso: 'm', nascita: ANNO - 40, attivita: 'normale', obiettivo: 'mantenere', altezza: 175, peso: 70.5 });
   assert.match(pane(), /circa \d+/); assert.equal(firma(s, S), prima);
-  const n = normalizza(JSON.parse(JSON.stringify(s))).persone[0]; assert.deepEqual([n.sesso, n.nascita, n.attivita, n.obiettivo], ['m', ANNO - 40, 'normale', 'mantenere']);
-  const cattivo = normalizza({ ...JSON.parse(JSON.stringify(s)), persone: [{ ...s.persone[0], sesso: 'constructor', nascita: '1980', attivita: 'x', obiettivo: 3 }] }).persone[0]; assert.ok(!('sesso' in cattivo) && !('nascita' in cattivo) && !('attivita' in cattivo) && !('obiettivo' in cattivo));
+  const n = normalizza(JSON.parse(JSON.stringify(s))).persone[0]; assert.deepEqual([n.sesso, n.nascita, n.attivita, n.obiettivo, n.altezza, n.peso], ['m', ANNO - 40, 'normale', 'mantenere', 175, 70.5]);
+  const cattivo = normalizza({ ...JSON.parse(JSON.stringify(s)), persone: [{ ...s.persone[0], sesso: 'constructor', nascita: '1980', attivita: 'x', obiettivo: 3, altezza: 0, peso: 'x' }] }).persone[0]; assert.ok(!('altezza' in cattivo) && !('peso' in cattivo)); assert.ok(!('sesso' in cattivo) && !('nascita' in cattivo) && !('attivita' in cattivo) && !('obiettivo' in cattivo));
 });

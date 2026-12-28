@@ -3,8 +3,8 @@ import { leggiRisposta, validaPiano, RICHIESTA, GIORNI, PASTI, NOMI_PASTI } from
 import { ALLERGENI, REPARTI, POSTI } from './alimenti.js';
 import { generaMenu, verifica, firma, alternative, cottureUnite, lunediDi, aggiungiGiorni, saltato, eventiDi, fuoriPiano, pianiDi } from './motore.js';
 import { componi, conIlResto } from './abbinamenti.js';
-import { fabbisogno, traguardo, calibra, conStima, etaDi, minorenne, SESSI, ATTIVITA, OBIETTIVI } from './fabbisogno.js';
-import { FONTE_ENERGIA, FONTE_PORZIONI } from './tabelle.js';
+import { fabbisogno, conMisure, riduzioneNegata, traguardo, calibra, conStima, etaDi, minorenne, SESSI, ATTIVITA, OBIETTIVI } from './fabbisogno.js';
+import { FONTE_ENERGIA, FONTE_BASALE, FONTE_PORZIONI } from './tabelle.js';
 import { calcolaSpesa, formatta, quantita, quanto, presa } from './spesa.js';
 import { testoDifferenza, rilevante, differenza, apporto } from './confronto.js';
 import { PRODOTTI, FONTE_MC, ALLERGENI_MC, MENU_RAPIDI } from './mcdonalds.js';
@@ -309,14 +309,15 @@ function finestraSposta(l, v) {
 /** Dati della persona e come vengono usati. Ai minorenni non si mostrano calorie. */
 function profiloDi(p, piani) {
   const k = fabbisogno(p), senza = senzaQuantita(piani), m = stato.menu[settimana], t = k && senza && m && m.giorni[0]?.[p.id] ? taratura(m, p) : null, giovane = minorenne(p), tondo = x => Math.round(x / 50) * 50;
-  const dati = [SESSI[p.sesso], etaDi(p) != null && `nascita ${p.nascita}`, ATTIVITA[p.attivita]?.[0].toLowerCase(), OBIETTIVI[p.obiettivo]?.[0].toLowerCase()].filter(Boolean).join(', ');
+  const dati = [SESSI[p.sesso], etaDi(p) != null && `nascita ${p.nascita}`, ATTIVITA[p.attivita]?.[0].toLowerCase(), OBIETTIVI[p.obiettivo]?.[0].toLowerCase(), conMisure(p) && 'altezza e peso inseriti'].filter(Boolean).join(', ');
   const scarso = t?.media != null && t.media < traguardo(p) * 0.93;
   const righe = [dati && dati + '.',
     !k && senza && !dati ? 'Il piano non indica le quantità: con sesso, anno di nascita e stile di vita (in Modifica) l\'app può proporne di indicative.' : null,
-    k && !giovane ? `Fabbisogno medio indicativo: ${tondo(k)} kcal al giorno${senza && traguardo(p) !== k ? `, con l'obiettivo ${tondo(traguardo(p))}` : ''}.` : null,
+    k && !giovane ? `Fabbisogno ${conMisure(p) ? '' : 'medio '}indicativo: ${tondo(k)} kcal al giorno${senza && traguardo(p) !== k ? `, con l'obiettivo ${tondo(traguardo(p))}` : ''}.` : null,
     k && senza ? `Il piano non indica le quantità: quelle con "circa" le stima l'app${t?.media != null && !giovane ? `, e il menu arriva a circa ${tondo(t.media)} kcal al giorno` : ''}.` : null,
     k && senza && scarso ? 'Da sole possono non bastare: servono porzioni più abbondanti o qualcosa in più negli spuntini, da concordare con chi ha scritto il piano.' : null,
-    k && senza && giovane ? 'Sono porzioni di partenza, non un limite: se il piano dice di ascoltare la fame, vale quello.' + (p.obiettivo === 'dimagrire' ? ' Ai minorenni l\'app non riduce mai le porzioni: per dimagrire serve il medico o chi segue il piano.' : '') : null].filter(Boolean);
+    k && senza && giovane ? 'Sono porzioni di partenza, non un limite: se il piano dice di ascoltare la fame, vale quello.' : null,
+    k && senza ? { minorenne: 'L\'obiettivo "dimagrire" non viene applicato ai minorenni. Se il dietologo ha indicato un piccolo calo, scegli "rimettersi in forma".', misure: 'Per applicare "rimettersi in forma" a un minorenne servono altezza e peso.', basso: 'Con queste misure l\'app non riduce le porzioni: parlane con chi segue il piano.' }[riduzioneNegata(p)] : null].filter(Boolean);
   return righe.length ? h('p', { class: 'tenue' }, righe.join(' ')) : null;
 }
 function vistaPersone() {
@@ -341,19 +342,20 @@ function finestraPersona(p) {
   const altre = h('input', { value: x.altreAllergie.join(', '), placeholder: 'es. kiwi, fragole' }), si = h('input', { value: x.piace.join(', '), placeholder: 'es. riso, salmone' }), no = h('input', { value: x.nonPiace.join(', '), placeholder: 'es. melanzane, legumi' });
   const scegli = (voci, ora) => h('select', {}, h('option', { value: '' }, 'Non indicato'), voci.map(([k, t]) => h('option', { value: k, selected: ora === k }, t)));
   const sesso = scegli(Object.entries(SESSI), x.sesso), nascita = h('input', { type: 'number', inputmode: 'numeric', min: new Date().getFullYear() - 110, max: new Date().getFullYear(), placeholder: 'es. 1985', value: x.nascita ?? '' }), vita = scegli(Object.entries(ATTIVITA).map(([k, [t, , d]]) => [k, `${t} (${d})`]), x.attivita), meta = scegli(Object.entries(OBIETTIVI).map(([k, [t]]) => [k, t]), x.obiettivo);
+  const altezza = h('input', { type: 'number', inputmode: 'numeric', min: 80, max: 230, placeholder: 'es. 165', value: x.altezza ?? '' }), peso = h('input', { type: 'number', inputmode: 'decimal', min: 10, max: 300, step: 0.1, placeholder: 'es. 60', value: x.peso ?? '' });
   const piani = p ? pianiDi(stato, p).filter(q => q.menu.length) : [];
   const giorni = piani.length ? GIORNI.map((g, i) => h('select', { 'aria-label': 'Piano di ' + g }, h('option', { value: '' }, 'Nessun piano'), piani.map(q => h('option', { value: q.id, selected: x.pianoPerGiorno[i] === q.id }, q.nome)))) : [];
   apri(h('form', { onsubmit: e => {
     e.preventDefault(); if (!nome.value.trim()) return;
     const nuovo = { ...x, id: x.id || nuovoId(), nome: nome.value.trim(), allergeni: lette(all), altreAllergie: elenco(altre.value), piace: elenco(si.value), nonPiace: elenco(no.value), pianoPerGiorno: giorni.length ? giorni.map(s => s.value || null) : x.pianoPerGiorno };
-    for (const k of ['sesso', 'nascita', 'attivita', 'obiettivo']) delete nuovo[k];
-    Object.assign(nuovo, profilo({ sesso: sesso.value, nascita: nascita.value ? Number(nascita.value) : null, attivita: vita.value, obiettivo: meta.value }));
+    for (const k of ['sesso', 'nascita', 'attivita', 'obiettivo', 'altezza', 'peso']) delete nuovo[k];
+    Object.assign(nuovo, profilo({ sesso: sesso.value, nascita: nascita.value ? Number(nascita.value) : null, attivita: vita.value, obiettivo: meta.value, altezza: Number(altezza.value), peso: Number(peso.value) }));
     if (p) stato.persone[stato.persone.indexOf(p)] = nuovo; else stato.persone.push(nuovo);
     chiudi(); registra();
   } }, h('h2', {}, p ? 'Modifica persona' : 'Nuova persona'), campo('Nome o soprannome', nome), all, campo('Altri alimenti da escludere per allergia', altre), campo('Alimenti preferiti', si), campo('Alimenti non graditi', no),
     h('p', { class: 'tenue' }, 'Per allergie e alimenti non graditi l\'app propone sempre alternative, che puoi cambiare.'),
     h('h3', {}, 'Se il piano non scrive le quantità'), h('p', { class: 'tenue' }, `Facoltativi. Servono a proporre quantità indicative, partendo dalle porzioni standard e dal fabbisogno medio. Se il piano scrive le quantità, valgono sempre quelle.`),
-    campo('Sesso', sesso), campo('Anno di nascita', nascita), campo('Stile di vita', vita), campo('Obiettivo del piano', meta), h('p', { class: 'tenue' }, `Fonti: ${FONTE_ENERGIA}; ${FONTE_PORZIONI}.`),
+    campo('Sesso', sesso), campo('Anno di nascita', nascita), campo('Altezza in cm', altezza), campo('Peso in kg', peso), h('p', { class: 'tenue' }, 'Con altezza e peso il calcolo è più preciso. Se la persona sta crescendo, aggiornali ogni pochi mesi.'), campo('Stile di vita', vita), campo('Obiettivo del piano', meta), h('p', { class: 'tenue' }, `Fonti: ${FONTE_ENERGIA}; ${FONTE_BASALE}; ${FONTE_PORZIONI}.`),
     giorni.length ? [h('h3', {}, 'Quale piano in quale giorno'), giorni.map((s, i) => campo(GIORNI[i], s))] : null,
     h('div', { class: 'azioni' }, h('button', { class: 'primario' }, 'Salva'), annulla(), p ? bottone('Elimina', () => { if (confirm(`Eliminare ${p.nome} e i suoi piani?`)) { stato.persone = stato.persone.filter(q => q !== p); stato.piani = stato.piani.filter(q => q.personaId !== p.id); stato.eventi = stato.eventi.map(e => ({ ...e, persone: e.persone.filter(i => i !== p.id), via: e.persone.length === 1 && e.persone[0] === p.id })).filter(e => !e.via).map(({ via, ...e }) => e); chiudi(); registra(); } }, 'pericolo') : null)));
 }

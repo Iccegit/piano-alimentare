@@ -321,8 +321,8 @@ export const voceMenu = (v, x) => (x
 /** Impronta dei dati usati: se cambia, il menu salvato non e' piu' aggiornato. */
 export function firma(stato, settimana) {
   const fine = aggiungiGiorni(settimana, 6);
-  // Sesso, eta', attivita' e obiettivo servono solo a stimare le quantita': il menu non cambia.
-  const s = JSON.stringify([7, stato.persone.map(({ sesso, nascita, attivita, obiettivo, ...p }) => p), stato.piani, stato.eventi.filter(e => e.tipo === 'fuori' && !e.rapido && e.data >= settimana && e.data <= fine).map(({ ordini, ...e }) => e)]);
+  // I dati per le quantita' indicative servono solo a stimare le quantita': il menu non cambia.
+  const s = JSON.stringify([7, stato.persone.map(({ sesso, nascita, attivita, obiettivo, altezza, peso, ...p }) => p), stato.piani, stato.eventi.filter(e => e.tipo === 'fuori' && !e.rapido && e.data >= settimana && e.data <= fine).map(({ ordini, ...e }) => e)]);
   let h = 5381; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 33) ^ s.charCodeAt(i)) >>> 0;
   return h.toString(36);
 }

@@ -14,6 +14,17 @@ export const ENERGIA = {
     [18, 29, [7.9, 9.0, 10.1]], [30, 39, [7.6, 8.7, 9.8]], [40, 49, [7.5, 8.6, 9.7]], [50, 59, [7.5, 8.5, 9.6]], [60, 69, [6.8, 7.8, 8.8]], [70, 79, [6.8, 7.7, 8.7]]],
 };
 export const KCAL_PER_MJ = 238.83;
+export const FONTE_BASALE = 'Henry 2005 (Public Health Nutrition 8, tabella 15), le equazioni usate da EFSA';
+/** Metabolismo basale in MJ al giorno: [eta' massima, a, b, c] per a * peso (kg) + b * altezza (m) + c. Dai 4 anni. */
+export const BASALE = {
+  m: [[9, 0.0632, 1.31, 1.28], [17, 0.0651, 1.11, 1.25], [29, 0.0600, 1.31, 0.473], [59, 0.0476, 2.26, -0.574], [120, 0.0478, 2.26, -1.07]],
+  f: [[9, 0.0666, 0.878, 1.46], [17, 0.0393, 1.04, 1.93], [29, 0.0433, 2.57, -1.18], [59, 0.0342, 2.10, -0.0486], [120, 0.0356, 1.76, 0.0448]],
+};
+/** Indice di massa corporea a -1 deviazione standard, a meta' di ogni anno d'eta' da 5 a 18 (OMS, curve di crescita 2007). */
+export const IMC_BASSO = {
+  m: [14.060, 14.136, 14.295, 14.503, 14.763, 15.106, 15.539, 16.063, 16.679, 17.329, 17.954, 18.524, 19.022, 19.442],
+  f: [13.869, 13.879, 14.007, 14.264, 14.625, 15.076, 15.637, 16.282, 16.934, 17.516, 17.976, 18.297, 18.499, 18.630],
+};
 
 /** Porzioni in grammi (o unita' indicata): [adulti, 4-6, 7-10, 11-14, 15-17 anni]. null = la fonte non la indica: dagli 11 anni vale quella degli adulti. */
 export const PORZIONI = {

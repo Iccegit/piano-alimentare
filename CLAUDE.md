@@ -48,10 +48,10 @@ Web app in JavaScript senza dipendenze ne' build. Interfaccia e codice in italia
 
 ## Quantita' indicative (`js/fabbisogno.js`, `js/tabelle.js`)
 - Solo per gli ingredienti senza quantita' nel piano, e solo se la persona ha sesso, anno di nascita e attivita'. Se il piano scrive una quantita' vale quella. A schermo hanno sempre "circa".
-- Fonti, copiate a mano dai documenti ufficiali: energia EFSA (tabella riassuntiva, PAL 1.4/1.6/1.8), porzioni CREA Linee guida 2018 (tabelle 9.1, 9.2 per eta', 9.3). Mai valori a memoria.
+- Fonti, copiate a mano dai documenti ufficiali: energia EFSA (tabella riassuntiva, PAL 1.4/1.6/1.8), con altezza e peso le equazioni di Henry 2005 (tabella 15, quelle usate da EFSA), soglie di peso basso OMS 2007 (-1 DS) e 18,5 per gli adulti, porzioni CREA Linee guida 2018 (tabelle 9.1, 9.2 per eta', 9.3). Mai valori a memoria.
 - `calibra`: le porzioni standard da sole restano sotto il fabbisogno, quindi carboidrati e secondi si scostano (x0,75-1,6; i secondi la meta') finche' la media della settimana arriva a `traguardo`. Se il piano scrive la maggior parte delle quantita' non si tara nulla.
-- Scelte dell'app, non delle fonti: obiettivo +/-300 kcal, minimo 1500 kcal, limiti di `calibra`, `SIMILE` (alimento simile quando manca il dato, solo per il conto).
-- Minorenni: mai sotto la porzione CREA della loro eta', "dimagrire" non riduce nulla, niente calorie a schermo. Non togliere queste protezioni.
+- Scelte dell'app, non delle fonti: obiettivo +/-300 kcal, "rimettersi in forma" -5%, minimo 1500 kcal, limiti di `calibra`, `SIMILE` (alimento simile quando manca il dato, solo per il conto).
+- Minorenni: mai sotto la porzione CREA della loro eta', "dimagrire" non riduce nulla, "rimettersi in forma" (indicazione del dietologo, chiesta dall'utente) toglie il 5% solo con altezza e peso noti e non bassi (`riduzioneNegata`), niente calorie ne' peso a schermo. Non togliere queste protezioni.
 - Il menu non dipende da questi dati (esclusi da `firma`).
 
 ## Prove

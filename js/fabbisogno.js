@@ -4,13 +4,13 @@ import { contiene } from './testo.js';
 import { appartiene } from './alimenti.js';
 import { tipoDi } from './abbinamenti.js';
 import { valori, grammi } from './confronto.js';
-import { ENERGIA, PAL, KCAL_PER_MJ, PORZIONI } from './tabelle.js';
+import { ENERGIA, PAL, KCAL_PER_MJ, PORZIONI, BASALE, IMC_BASSO } from './tabelle.js';
 
 export const SESSI = { f: 'Femmina', m: 'Maschio' };
 /** [nome, livello di attivita' EFSA (PAL), descrizione] */
 export const ATTIVITA = { sedentaria: ['Sedentaria', 1.4, 'quasi sempre seduta'], normale: ['Normale', 1.6, 'si muove ogni giorno'], sportiva: ['Sportiva', 1.8, 'sport più volte a settimana'] };
-/** Obiettivo del piano: [nome, kcal al giorno in piu' o in meno]. Lo scarto e' una scelta prudente dell'app, non un dato di tabella. */
-export const OBIETTIVI = { dimagrire: ['Dimagrire', -300], mantenere: ['Mantenere il peso', 0], aumentare: ['Aumentare di peso', 300] };
+/** Obiettivo del piano: [nome, scarto]. Lo scarto (kcal al giorno, o quota se fra -1 e 1) e' una scelta prudente dell'app, non un dato di tabella. */
+export const OBIETTIVI = { forma: ['Rimettersi in forma (poco meno)', -0.05], dimagrire: ['Dimagrire', -300], mantenere: ['Mantenere il peso', 0], aumentare: ['Aumentare di peso', 300] };
 /** Sotto questa quota non si scende: e' l'assunzione piu' bassa considerata dal CREA nelle sue tabelle. */
 const KCAL_MINIME = 1500;
 export const etaDi = (p, anno = new Date().getFullYear()) => (Number.isInteger(p?.nascita) ? anno - p.nascita : null);
@@ -18,16 +18,38 @@ export const minorenne = p => etaDi(p) != null && etaDi(p) <= 18; // si conosce 
 export const profiloCompleto = p => etaDi(p) >= 4 && Object.hasOwn(SESSI, p.sesso ?? '') && Object.hasOwn(ATTIVITA, p.attivita ?? '');
 
 const mj = (sesso, eta, pal) => { const r = ENERGIA[sesso].find(([da, a]) => eta >= da && eta <= a)?.[2]; return r ? r[PAL.indexOf(pal)] ?? r[1] : null; };
-/** Fabbisogno medio in kcal al giorno, null se manca un dato o l'eta' e' fuori tabella. */
+export const conMisure = p => p?.altezza > 0 && p?.peso > 0;
+/** Fabbisogno in kcal al giorno: con altezza e peso dalle equazioni di Henry, altrimenti la media EFSA per eta'. Null se manca un dato. */
 export function fabbisogno(p) {
   if (!profiloCompleto(p)) return null;
+  const eta = etaDi(p), pal = ATTIVITA[p.attivita][1];
+  if (conMisure(p)) {
+    const [, a, b, c] = BASALE[p.sesso].find(([max]) => eta <= max);
+    // Come EFSA: fra 10 e 17 anni si parte da 1.6, e fino a 17 anni si aggiunge l'1% per la crescita.
+    return (a * p.peso + b * p.altezza / 100 + c) * (eta >= 10 && eta <= 17 ? Math.max(1.6, pal) : pal) * (eta <= 17 ? 1.01 : 1) * KCAL_PER_MJ;
+  }
   const x = mj(p.sesso, etaDi(p), ATTIVITA[p.attivita][1]);
   return x && x * KCAL_PER_MJ;
 }
-/** Energia a cui puntare: fabbisogno corretto con l'obiettivo. A un minorenne non si toglie mai nulla. */
+/** Peso gia' basso per eta' e altezza; null se non si puo' dire. */
+export function pesoBasso(p) {
+  if (!conMisure(p) || !profiloCompleto(p)) return null;
+  const imc = p.peso / (p.altezza / 100) ** 2, eta = etaDi(p), soglia = eta > 18 ? 18.5 : IMC_BASSO[p.sesso][eta - 5];
+  return soglia ? imc < soglia : null;
+}
+/** Perche' un obiettivo che riduce non viene applicato, o null. Ai minorenni solo "forma", e solo se il peso e' noto e non basso. */
+export function riduzioneNegata(p) {
+  if (!(OBIETTIVI[p?.obiettivo]?.[1] < 0)) return null;
+  if (minorenne(p) && p.obiettivo !== 'forma') return 'minorenne';
+  const basso = pesoBasso(p);
+  return basso ? 'basso' : basso == null && minorenne(p) ? 'misure' : null;
+}
+/** Energia a cui puntare: fabbisogno corretto con l'obiettivo. */
 export function traguardo(p) {
-  const k = fabbisogno(p), scarto = OBIETTIVI[p?.obiettivo]?.[1] || 0;
-  if (!k || (scarto < 0 && minorenne(p))) return k;
+  const k = fabbisogno(p), x = OBIETTIVI[p?.obiettivo]?.[1] || 0;
+  if (!k || riduzioneNegata(p)) return k;
+  const scarto = Math.abs(x) < 1 ? k * x : x;
+  if (minorenne(p)) return k + scarto; // la porzione CREA per eta' resta comunque il minimo: vedi calibra
   return scarto < 0 ? Math.max(Math.min(k, KCAL_MINIME), k + scarto) : k + scarto;
 }
 
@@ -103,5 +125,5 @@ export function calibra(giorni, p) {
   };
   let giu = minorenne(p) ? 1 : MINIMO, su = MASSIMO;
   for (let n = 0; n < 12; n++) { const m = (giu + su) / 2; if (conto(m).media < meta) giu = m; else su = m; }
-  return conto(Math.round(su * 10) / 10);
+  return conto(Math.round(su * 20) / 20);
 }
