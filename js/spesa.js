@@ -12,6 +12,8 @@ export function formatta(q, u) {
   if (u === 'ml' && q >= 1000) return num(q / 1000) + ' l';
   return `${num(q)} ${u}`.trim();
 }
+/** Quantita' di un ingrediente nel menu. Se il piano non la indica resta vuota: non e' un "q.b." dell'app. */
+export const quanto = i => (i.qta == null ? (i.unita === DA_DEFINIRE ? formatta(null, i.unita) : '') : (i.qtaMin ? num(i.qtaMin) + '-' : '') + (i.qtaMin ? `${num(i.qta)} ${i.unita}` : formatta(i.qta, i.unita)));
 const SETTIMANE_MESE = 30 / 7;
 const su = (q, passo) => Math.ceil(q / passo - 1e-9) * passo;
 /** Quantita' da comprare: arrotondata per eccesso, niente grammi o mezzi pezzi impossibili da trovare. */
@@ -23,7 +25,7 @@ export function quantita(voce, scorta = false) {
       return u === 'pz' ? formatta(su(m, 1), u) : !pesa || m < 100 ? '1 confezione' : formatta(su(m, m < 1000 ? 50 : 100), u);
     }
     if (u === 'pz') return formatta(su(q, 1), u);
-    return !pesa ? formatta(q, u) : q < 20 ? `poco (${formatta(q, u)})` : formatta(su(q, 10), u);
+    return !pesa ? (q === 1 && u === 'porzioni' ? '1 porzione' : formatta(q, u)) : q < 20 ? `poco (${formatta(q, u)})` : formatta(su(q, 10), u);
   });
   return [...new Set(parti)].join(' + ') || (scorta ? '1 confezione' : voce.daDefinire ? 'da definire' : 'q.b.');
 }
@@ -43,7 +45,8 @@ export function calcolaSpesa(stato, settimana, menu) {
     const nome = prodotto(ing.alimento), k = chiave(nome), posto = postoDi({ ...ing, alimento: nome }, stato.posti);
     const lista = liste.find(x => x.tipo === posto && g >= x.dal && g <= x.al), v = lista.m.get(k) || { k, nome, reparto: repartoDi(ing), q: {} };
     if (ing.qta != null) v.q[ing.unita] = (v.q[ing.unita] || 0) + ing.qta * volte;
-    if (ing.unita === DA_DEFINIRE) v.daDefinire = true;
+    else if (ing.unita === DA_DEFINIRE) v.daDefinire = true;
+    else v.q.porzioni = (v.q.porzioni || 0) + volte; // il piano non dice quanto: si contano le porzioni
     lista.m.set(k, v);
   };
   for (let g = 0; g < 7; g++) for (const pasto of PASTI) {

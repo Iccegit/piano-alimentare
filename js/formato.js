@@ -26,17 +26,20 @@ function pasto(v, dove, errori) {
 function alimento(a, dove, errori) {
   const nome = testo(a?.alimento);
   if (!chiave(nome)) { errori.push(`${dove}: manca il nome di un alimento`); return null; }
-  let qta = null, unita = '';
+  let qta = null, unita = '', qtaMin = null;
   if (a.qta != null && a.qta !== '') {
-    const n = typeof a.qta === 'number' ? a.qta : Number(String(a.qta).trim().replace(',', '.'));
-    if (!Number.isFinite(n) || n <= 0) errori.push(`${dove}, ${nome}: quantità "${testo(a.qta)}" non valida`);
+    // Intervallo ("4-5 noci"): vale la quantita' piu' alta, quella piu' bassa resta accanto.
+    const num = x => Number(String(x).trim().replace(',', '.')), r = typeof a.qta === 'string' && a.qta.trim().match(/^(\d+(?:[.,]\d+)?)\s*(?:-|\u2013|\ba\b)\s*(\d+(?:[.,]\d+)?)$/i);
+    const n = num(r ? r[2] : a.qta), minimo = r ? num(r[1]) : a.qtaMin == null ? null : num(a.qtaMin);
+    if (!Number.isFinite(n) || n <= 0 || (minimo != null && !(minimo > 0 && minimo < n))) errori.push(`${dove}, ${nome}: quantità "${testo(a.qta)}" non valida`);
     else {
       const u = testo(a.unita, 40).toLowerCase() || 'pz';
       const [base, f] = Object.hasOwn(UNITA, u) ? UNITA[u] : [u, 1];
-      qta = Math.round(n * f * 100) / 100; unita = base;
+      qta = Math.round(n * f * 100) / 100; unita = base; if (minimo != null) qtaMin = Math.round(minimo * f * 100) / 100;
     }
   }
   const out = { alimento: nome, qta, unita, gruppi: testi(a.gruppi ?? a.gruppo), allergeni: testi(a.allergeni) };
+  if (qtaMin != null) out.qtaMin = qtaMin;
   if (typeof a.fresco === 'boolean') out.fresco = a.fresco;
   if (testo(a.reparto)) out.reparto = testo(a.reparto);
   return out;
@@ -96,8 +99,9 @@ export const RICHIESTA = `Ti allego un piano alimentare scritto da un profession
 
 REGOLE
 - Trascrivi solo quello che c'è scritto. Non aggiungere, correggere, completare o consigliare nulla.
-- Se una quantità manca o è "q.b.", metti "qta": null. Se qualcosa è illeggibile o ambiguo, non indovinare: descrivilo in "dubbi".
-- Non riportare nome, dati anagrafici, peso, misure o diagnosi.
+- Se una quantità manca o è "q.b.", metti "qta": null. Se è un intervallo (es. 4-5 noci) scrivi "qta": "4-5". Se qualcosa è illeggibile o ambiguo, non indovinare: descrivilo in "dubbi".
+- Non riportare nome, dati anagrafici, peso, misure o diagnosi, e neanche link, codici sconto o pubblicità.
+- Se il piano ha sia elenchi di scelta sia una settimana di esempio, in "menu" metti solo gli elenchi, con "giorno": null. Non trascrivere l'esempio: segnala in "dubbi" che c'è.
 - Consegna il JSON completo come file scaricabile di nome piano.json. Solo se non puoi creare file, scrivilo in un unico blocco di codice.
 - Scrivilo compatto, senza rientri, e ometti gli elenchi vuoti. Non abbreviare e non saltare nessun pasto.
 

@@ -13,6 +13,7 @@ Web app in JavaScript senza dipendenze ne' build. Interfaccia e codice in italia
 - Il primo numero in `firma` (motore.js) va aumentato quando cambiano `js/nutrienti.js` o il calcolo del menu: cosi' chi ha un menu salvato vede "Rigenera".
 - Ogni avviso di `verifica` che riguarda dei piatti ha `posti` (dove intervenire) e `segno`: l'app mostra il pulsante che apre il piatto e lo stesso segno nel giorno. Niente avvisi senza indicare dove agire.
 - Lattosio (intolleranza) e latte (allergia) sono distinti: i prodotti "senza lattosio" vanno bene solo per il primo.
+- Piani senza quantita' (`qta: null`): non si stimano grammi. Il menu mostra solo il nome, la spesa conta le porzioni (`q.porzioni`). Intervalli ("4-5"): `qta` e' il massimo (spesa), `qtaMin` il minimo, i valori nutrizionali usano la media.
 - Spesa in tre posti (`postoDi`): freschi, settimana, scorte del mese. Le spunte delle scorte (`stato.scorte`) valgono per tutte le settimane; le quantita' si arrotondano solo a schermo.
 - I dati importati passano sempre da `h()` come testo, mai da innerHTML.
 - Nei testi usare il trattino corto "-", mai quello lungo.

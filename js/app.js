@@ -2,8 +2,8 @@ import { carica, salva, vuoto, normalizza, nuovoId, eChiave } from './stato.js';
 import { leggiRisposta, validaPiano, RICHIESTA, GIORNI, PASTI, NOMI_PASTI } from './formato.js';
 import { ALLERGENI, REPARTI, POSTI } from './alimenti.js';
 import { generaMenu, verifica, firma, alternative, cottureUnite, lunediDi, aggiungiGiorni, saltato, eventiDi, fuoriPiano, pianiDi } from './motore.js';
-import { calcolaSpesa, formatta, quantita, presa } from './spesa.js';
-import { testoDifferenza, rilevante, differenza } from './confronto.js';
+import { calcolaSpesa, formatta, quantita, quanto, presa } from './spesa.js';
+import { testoDifferenza, rilevante, differenza, apporto } from './confronto.js';
 import { PRODOTTI, FONTE_MC, ALLERGENI_MC, MENU_RAPIDI } from './mcdonalds.js';
 import { righe, totale, nonAdatto, daVerificare, previsto } from './fuori.js';
 import { FONTE } from './nutrienti.js';
@@ -72,15 +72,20 @@ function crea(seme) {
   stato.menu[settimana] = generaMenu(stato, settimana, seme);
   registra();
 }
-const descrivi = v => v.ingredienti.map(i => `${i.alimento} ${formatta(i.qta, i.unita).replaceAll(' ', '\u00a0')}`).join(', ');
+const descrivi = v => v.ingredienti.map(i => `${i.alimento} ${quanto(i).replaceAll(' ', '\u00a0')}`.trim()).join(', ');
 const testoScambi = v => v.scambi.map(s => (s.a ? `${s.a} al posto di ${s.da}` : `senza ${s.da}`)).join(', ');
 /** Con una sostituzione il nome originale ingannerebbe ("Merluzzo con insalata" senza merluzzo). */
 const titolo = v => {
-  if (!v.scambi.length) return v.nome;
-  const t = v.ingredienti.map(i => i.alimento).filter(n => !/^(olio|sale)\b/i.test(n)).join(', ') || v.nome;
+  const t = !v.scambi.length ? v.nome : v.ingredienti.map(i => i.alimento).filter(n => !/^(olio|sale)\b/i.test(n)).join(', ') || v.nome;
   return t[0].toUpperCase() + t.slice(1);
 };
-const manca = (...v) => { const m = [...new Set(previsto(v).mancano)]; return m.length ? ` (manca il valore di: ${m.join(', ')})` : ''; };
+/** Ingredienti da scrivere sotto il titolo: niente se direbbero solo la stessa cosa. */
+const sotto = v => { const t = descrivi(v); return t.toLowerCase() === titolo(v).toLowerCase() ? '' : t; };
+const manca = (...v) => {
+  const senza = v.flatMap(x => x.ingredienti).filter(i => !apporto(i)), nomi = l => [...new Set(l.map(i => i.alimento))].join(', ');
+  const q = nomi(senza.filter(i => i.qta == null)), n = nomi(senza.filter(i => i.qta != null)), t = [q && `quantità non indicata per: ${q}`, n && `manca il valore di: ${n}`].filter(Boolean);
+  return t.length ? ` (${t.join('; ')})` : '';
+};
 const confronto = v => ('differenza' in v ? h('span', { class: v.differenza && rilevante(v.differenza) ? 'rilevante' : 'tenue' }, testoDifferenza(v.differenza) + (v.differenza ? '' : manca(v))) : null);
 const etichetta = v => (fuoriPiano(v) ? h('span', { class: 'proposta' }, v.altroGiorno ? 'Proposta: piatto di un\'altra giornata del piano' + (v.scambi.length ? ', con ' + testoScambi(v) : '') : 'Proposta: ' + testoScambi(v)) : v.scambi.length ? h('span', { class: 'tenue' }, 'Scambio previsto dal piano: ' + testoScambi(v)) : null);
 
@@ -165,9 +170,9 @@ function piattiDi(m, g, pasto) {
 function vistaPasto(m, g, pasto, segni) {
   const { piatti, fuori } = piattiDi(m, g, pasto);
   if (!piatti.length && !fuori.length) return null;
-  const di = nomi => (stato.persone.length > 1 ? h('span', { class: 'di' }, nomi.join(', ') + ': ') : null), segniDi = c => segni.get(`${g}|${c.p.id}|${c.i}`) || [];
+  const di = (nomi, testo) => (stato.persone.length > 1 ? h('span', { class: 'di' }, nomi.join(', ') + (testo ? ': ' : '')) : null), segniDi = c => segni.get(`${g}|${c.p.id}|${c.i}`) || [];
   // Stesse quantita' e niente da segnalare: una riga sola per piu' persone.
-  const unite = chi => { const r = []; for (const c of chi) { const testo = c.v.scoperto ? 'il piano prevede solo piatti con ' + c.v.motivi.join(', ') : descrivi(c.v), sola = 'differenza' in c.v || c.v.scoperto || segniDi(c).length > 0, uguale = !sola && r.find(x => !x.sola && x.testo === testo); if (uguale) uguale.nomi.push(c.p.nome); else r.push({ c, testo, sola, nomi: [c.p.nome] }); } return r; };
+  const unite = chi => { const r = []; for (const c of chi) { const testo = c.v.scoperto ? 'il piano prevede solo piatti con ' + c.v.motivi.join(', ') : sotto(c.v), sola = 'differenza' in c.v || c.v.scoperto || segniDi(c).length > 0, uguale = !sola && r.find(x => !x.sola && x.testo === testo); if (uguale) uguale.nomi.push(c.p.nome); else r.push({ c, testo, sola, nomi: [c.p.nome] }); } return r; };
   return h('div', { class: 'scheda' }, h('div', { class: 'testa' }, h('h3', {}, NOMI_PASTI[pasto]), pasto === 'pranzo' && g < 5 && piatti.length ? bottone("Pranzo da McDonald's", () => finestraRapida(g), 'leggero') : null),
     fuori.map(({ p, voci }) => {
       const e = eventoFuori(g, pasto, p.id), ordine = e.ordini?.[p.id + '|' + pasto], r = righe(ordine);
@@ -176,7 +181,7 @@ function vistaPasto(m, g, pasto, segni) {
     }),
     piatti.map(({ v, chi }) => h('button', { type: 'button', class: 'piatto', onclick: () => finestraPiatto(m, g, chi) },
       h('b', {}, v.scoperto ? 'Da scegliere' : titolo(v)), etichetta(v),
-      unite(chi).map(({ c, testo, nomi }) => [h('span', { class: 'tenue' }, di(nomi), testo), confronto(c.v), segniDi(c).map(a => h('span', { class: 'segno' + (a.grave && !a.rimedio ? ' grave' : '') }, `${a.rimedio ? 'Suggerimento' : a.grave ? 'Da sistemare' : 'Da sapere'}: ${a.segno}`))]))));
+      unite(chi).map(({ c, testo, nomi }) => [testo || stato.persone.length > 1 ? h('span', { class: 'tenue' }, di(nomi, testo), testo) : null, confronto(c.v), segniDi(c).map(a => h('span', { class: 'segno' + (a.grave && !a.rimedio ? ' grave' : '') }, `${a.rimedio ? 'Suggerimento' : a.grave ? 'Da sistemare' : 'Da sapere'}: ${a.segno}`))]))));
 }
 const eventoFuori = (g, pasto, id) => eventiDi(stato, settimana, g, pasto, id).find(e => e.tipo === 'fuori');
 const testoValori = v => `${v[0]} kcal, proteine ${v[1]} g, carboidrati ${v[2]} g, grassi ${v[3]} g`;
@@ -223,8 +228,8 @@ function finestraMc(ev, p, pasto, voci) {
 /** Valori di una scelta e, sotto, quanto cambia rispetto a quella attuale. */
 function valoriDi(a, v) {
   const t = previsto([a]), d = v && differenza(v.ingredienti, a.ingredienti), segno = x => (x > 0 ? '+' : '') + x;
-  return [t.mancano.length === a.ingredienti.length ? h('span', { class: 'tenue' }, 'Valori non disponibili' + manca(a))
-    : h('span', { class: 'valori' }, [['kcal', ''], ['proteine', ' g'], ['carboidr.', ' g'], ['grassi', ' g']].map(([n, u], i) => h('span', {}, h('span', { class: 'etich' }, n), h('b', {}, t.v[i] + u), d ? h('span', { class: 'piu' }, segno(d[i])) : null))),
+  if (t.mancano.length === a.ingredienti.length) return h('span', { class: 'tenue' }, a.ingredienti.every(i => i.qta == null) ? 'Valori non disponibili: il piano non indica la quantità' : 'Valori non disponibili' + manca(a));
+  return [h('span', { class: 'valori' }, [['kcal', ''], ['proteine', ' g'], ['carboidr.', ' g'], ['grassi', ' g']].map(([n, u], i) => h('span', {}, h('span', { class: 'etich' }, n), h('b', {}, t.v[i] + u), d ? h('span', { class: 'piu' }, segno(d[i])) : null))),
   t.mancano.length && t.mancano.length < a.ingredienti.length ? h('span', { class: 'tenue' }, 'Dato parziale' + manca(a)) : null,
   !v ? null : d ? h('span', { class: rilevante(d) ? 'rilevante' : 'tenue' }, rilevante(d) ? 'Differenza rilevante rispetto alla scelta attuale' : 'In più o in meno rispetto alla scelta attuale') : h('span', { class: 'tenue' }, testoDifferenza(null) + manca(v, a))];
 }
@@ -234,7 +239,7 @@ function finestraPiatto(m, g, chi) {
     const ora = JSON.stringify(v), visti = new Set([ora]);
     const alt = [v, ...alternative(stato, m, g, p.id, i).filter(a => { const k = JSON.stringify(a); return !visti.has(k) && visti.add(k); })].filter(a => !a.scoperto);
     const riga = a => h('button', { type: 'button', class: 'piatto' + (a === v ? ' attuale' : ''), disabled: a === v, onclick: () => { m.giorni[g][p.id].voci[i] = a; chiudi(); registra(); messaggio('Piatto cambiato: ' + titolo(a)); } },
-      h('b', {}, titolo(a) + (a === v ? ' (scelta attuale)' : '')), etichetta(a), h('span', { class: 'tenue' }, descrivi(a)), valoriDi(a, a === v || v.scoperto ? null : v), confronto(a));
+      h('b', {}, titolo(a) + (a === v ? ' (scelta attuale)' : '')), etichetta(a), sotto(a) ? h('span', { class: 'tenue' }, sotto(a)) : null, valoriDi(a, a === v || v.scoperto ? null : v), confronto(a));
     return h('section', { class: 'scheda' }, stato.persone.length > 1 ? h('h2', {}, p.nome) : null, alt.length < 2 ? h('p', { class: 'tenue' }, 'Il piano non prevede alternative compatibili per questo pasto.') : null,
       alt.slice(0, 10).map(riga), alt.length > 10 ? h('details', {}, h('summary', {}, `Altre ${alt.length - 10} scelte`), alt.slice(10).map(riga)) : null);
   }), h('p', { class: 'tenue' }, `Confronti calcolati su valori medi, per alimenti crudi o secchi. Fonte: ${FONTE}. Le singole marche possono differire. Le proposte non sostituiscono il parere di chi ha scritto il piano.`), h('div', { class: 'azioni' }, annulla()));
@@ -316,7 +321,7 @@ function finestraImporta(p, testo = '') {
       else finestraConferma(p, piani, area.value);
     }, 'primario'), annulla()));
 }
-const nomeAlimento = i => `${i.alimento} ${formatta(i.qta, i.unita)}${i.allergeni.length ? ' [' + i.allergeni.join(', ') + ']' : ''}`;
+const nomeAlimento = i => `${i.alimento} ${quanto(i) || '(quantità non indicata)'}${i.allergeni.length ? ' [' + i.allergeni.join(', ') + ']' : ''}`;
 function dettaglioPiano(x) {
   return h('section', { class: 'scheda' }, h('h2', {}, x.nome),
     x.dubbi.length ? h('div', { class: 'avviso grave' }, h('b', {}, 'Punti dubbi segnalati nella lettura'), h('ul', {}, x.dubbi.map(d => h('li', {}, d)))) : null,
@@ -324,6 +329,10 @@ function dettaglioPiano(x) {
     x.scambi.length ? [h('h2', {}, 'Scambi'), x.scambi.map(s => h('p', {}, h('b', {}, s.nome + (s.pasti.length ? ` (${s.pasti.join(', ')})` : '') + ': '), s.alimenti.map(nomeAlimento).join(' = ')))] : null,
     x.frequenze.length ? [h('h2', {}, 'Frequenze settimanali'), h('ul', {}, x.frequenze.map(f => h('li', {}, `${f.gruppo}: ${[f.min != null && 'almeno ' + f.min, f.max != null && 'al massimo ' + f.max].filter(Boolean).join(', ')}${f.pasti.length ? ' (' + f.pasti.join(', ') + ')' : ''}`)))] : null,
     x.note.length ? [h('h2', {}, 'Note del professionista'), h('ul', {}, x.note.map(n => h('li', {}, n)))] : null);
+}
+function senzaQuantita(piani) {
+  const tutti = piani.flatMap(x => [...x.menu.flatMap(m => m.opzioni.flatMap(o => o.ingredienti)), ...x.scambi.flatMap(s => s.alimenti)]), n = tutti.filter(i => i.qta == null).length;
+  return n * 4 > tutti.length ? h('div', { class: 'avviso' }, `${n} alimenti su ${tutti.length} non hanno una quantità. Se il piano non le indica va bene: la spesa conterà le porzioni al posto dei grammi e il confronto nutrizionale non sarà disponibile per quegli alimenti.`) : null;
 }
 function finestraConferma(p, piani, testo) {
   const ok = h('input', { type: 'checkbox' }), sposta = h('input', { type: 'checkbox', checked: true }), salvaBtn = bottone('Salva il piano', () => {
@@ -335,7 +344,7 @@ function finestraConferma(p, piani, testo) {
     if (pianiDi(stato, p).filter(x => x.menu.length).length > 1) { finestraPersona(p); messaggio('Scegli quale piano usare in ogni giorno'); }
   }, 'primario');
   salvaBtn.disabled = true; ok.addEventListener('change', () => { salvaBtn.disabled = !ok.checked; });
-  apri(h('h2', {}, 'Confronta con l\'originale'), h('p', {}, 'La lettura automatica può sbagliare. Controlla quantità, alternative e allergeni. In fondo conferma di averlo fatto: solo allora puoi salvare.'), piani.map(dettaglioPiano),
+  apri(h('h2', {}, 'Confronta con l\'originale'), h('p', {}, 'La lettura automatica può sbagliare. Controlla quantità, alternative e allergeni. In fondo conferma di averlo fatto: solo allora puoi salvare.'), senzaQuantita(piani), piani.map(dettaglioPiano),
     h('div', { class: 'riga' }, h('label', {}, sposta, 'Le giornate si possono spostare nella settimana')), h('div', { class: 'riga' }, h('label', {}, ok, 'Ho confrontato tutto con il piano originale')),
     h('div', { class: 'azioni' }, salvaBtn, bottone('Correggi il testo', () => finestraImporta(p, testo)), annulla()));
 }

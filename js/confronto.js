@@ -28,8 +28,9 @@ export function valori(nome) {
 }
 export function grammi(ing) {
   if (ing.qta == null) return null;
-  if (ing.unita === 'g' || ing.unita === 'ml') return ing.qta; // 1 ml di latte o bevanda = 1 g circa
-  return ing.unita === 'pz' && Object.hasOwn(PEZZO, chiave(ing.alimento)) ? ing.qta * PEZZO[chiave(ing.alimento)] : null;
+  const q = ing.qtaMin ? (ing.qtaMin + ing.qta) / 2 : ing.qta; // di un intervallo si usa la media
+  if (ing.unita === 'g' || ing.unita === 'ml') return q; // 1 ml di latte o bevanda = 1 g circa
+  return ing.unita === 'pz' && Object.hasOwn(PEZZO, chiave(ing.alimento)) ? q * PEZZO[chiave(ing.alimento)] : null;
 }
 export function apporto(ing) {
   const v = valori(ing.alimento), g = grammi(ing);

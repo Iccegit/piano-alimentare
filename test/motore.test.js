@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { validaPiano, leggiRisposta, RICHIESTA, PASTI } from '../js/formato.js';
 import { generaMenu, verifica, lunediDi, aggiungiGiorni, frequenzeDi, alternative, cottureUnite, variantiDi, fuoriPiano, firma } from '../js/motore.js';
-import { calcolaSpesa, periodi, quantita, formatta, presa } from '../js/spesa.js';
+import { calcolaSpesa, periodi, quantita, formatta, quanto, presa } from '../js/spesa.js';
 import { divieti, ingredienteVietato, nomeVietato, repartoDi } from '../js/alimenti.js';
 import { chiave } from '../js/testo.js';
 import { normalizza, vuoto } from '../js/stato.js';
@@ -242,6 +242,16 @@ test('pasto fuori: la frequenza mancata e\' una nota, non un errore', () => {
   const conPesce = m.giorni.flatMap((d, g) => d[a].voci.filter(v => v.ingredienti.some(i => i.gruppi.includes('pesce'))).map(v => [g, v.pasto]));
   for (const [g, pasto] of conPesce) s.eventi.push({ id: 'x' + g + pasto, nome: "McDonald's", data: aggiungiGiorni(S, g), tipo: 'fuori', pasti: [pasto], persone: [a], ospiti: 0, comprare: [], rapido: true });
   assert.deepEqual(gravi(s, m), []); assert.ok(verifica(s, S, m).some(x => /pesce 0 volte.*Dipende dai pasti fuori casa/.test(x.testo)));
+});
+test('piano senza quantita\' e con intervalli', () => {
+  const legge = (qta, unita = 'pz', altro = {}) => validaPiano({ menu: [{ pasto: 'merenda', opzioni: [{ nome: 'x', ingredienti: [{ alimento: 'mela', qta, unita, ...altro }] }] }] });
+  const i = legge('1-2').piano.menu[0].opzioni[0].ingredienti[0]; assert.deepEqual([i.qta, i.qtaMin, quanto(i)], [2, 1, '1-2 pz']); assert.equal(Math.round(apporto(i)[0]), Math.round(apporto({ ...i, qta: 1.5, qtaMin: undefined })[0]));
+  const di = legge(2, 'pz', { qtaMin: 1 }).piano.menu[0].opzioni[0].ingredienti[0]; assert.deepEqual(di, i); // il backup rilegge lo stesso valore
+  assert.equal(quanto(legge('100 a 120', 'g').piano.menu[0].opzioni[0].ingredienti[0]), '100-120 g'); assert.equal(quanto(legge('1-1,5', 'kg').piano.menu[0].opzioni[0].ingredienti[0]), '1000-1500 g');
+  for (const x of ['5-4', '1/2', '0-3', 'poche']) assert.ok(legge(x).errori.length, x);
+  const s = base(); s.persone.length = 1; s.piani.length = 1; const senza = o => ({ ...o, ingredienti: o.ingredienti.map(q => ({ ...q, qta: null, unita: '' })) }); s.piani[0].menu = s.piani[0].menu.map(m => ({ ...m, opzioni: m.opzioni.map(senza) })); s.piani[0].scambi = [];
+  const m = generaMenu(s, S, 1), usi = m.giorni.flatMap(g => g[s.persone[0].id].voci.flatMap(v => v.ingredienti)).filter(q => q.alimento === 'insalata').length, voci = calcolaSpesa(s, S, m).filter(l => l.tipo === 'freschi').flatMap(l => l.voci).filter(v => v.nome === 'insalata');
+  assert.ok(usi > 0); assert.equal(voci.reduce((n, v) => n + v.q.porzioni, 0), usi); assert.ok(voci.every(v => /^(1 porzione|\d+ porzioni)$/.test(quantita(v)))); assert.deepEqual(gravi(s, m), []);
 });
 test('date e backup', () => {
   assert.equal(lunediDi('2027-01-10'), S); assert.equal(lunediDi(S), S);

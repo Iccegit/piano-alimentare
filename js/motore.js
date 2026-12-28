@@ -53,7 +53,7 @@ function candidati(ing, scambi, pasto, vietati, persona, altri) {
     for (const a of t.alimenti) {
       if (chiave(a.alimento) === chiave(ing.alimento) || ingredienteVietato(a, vietati)) continue;
       if (out.some(c => chiave(c.ing.alimento) === chiave(a.alimento))) continue;
-      out.push({ ing: { ...a, qta: arrotonda(a.qta * ing.qta / base.qta, a.unita) }, da: ing.alimento, obbligato: !!motivo });
+      out.push({ ing: { ...a, qta: arrotonda(a.qta * ing.qta / base.qta, a.unita), ...(a.qtaMin ? { qtaMin: arrotonda(a.qtaMin * ing.qta / base.qta, a.unita) } : {}) }, da: ing.alimento, obbligato: !!motivo });
     }
   }
   // Escluso o non gradito: si aggiungono proposte fuori dal piano, sempre segnalate.
