@@ -334,6 +334,12 @@ test('colazione: "opzione 1" e "opzione 2" scritte come componenti tornano alter
   assert.deepEqual(piano.menu[0].opzioni[0].ingredienti.map(i => i.alimento), ['latte', 'avena', 'noci']); assert.equal(piano.menu[0].opzioni[0].nome, 'Opzione 1: latte e avena, noci'); assert.equal(piano.dubbi.length, 1);
   assert.deepEqual(validaPiano({ ...piano, menu: piano.menu.map(m => ({ ...m, giorno: null })) }).piano, piano, 'rileggere un piano salvato non lo cambia');
 });
+test('piatti riservati a un\'occasione: scelti a mano, mai proposti da soli', () => {
+  const s = conElenchi(), o = (nome, a) => ({ nome, ingredienti: [{ alimento: a, qta: 50, unita: 'g', gruppi: [], allergeni: [] }] });
+  s.piani[0].menu.push({ giorno: null, pasto: 'merenda', componente: 'principale', opzioni: [o('Panino con pollo (prima delle partite)', 'panino'), o('Pane e crema (occasionalmente)', 'pane'), o('Yogurt', 'yogurt'), o('Mela', 'mela')] });
+  const m = generaMenu(s, S, 1), voci = m.giorni.map(d => d.a.voci.findIndex(v => v.pasto === 'merenda')); assert.ok(m.giorni.every((d, g) => ['Yogurt', 'Mela'].includes(d.a.voci[voci[g]].nome)));
+  assert.ok(alternative(s, m, 0, 'a', voci[0]).some(v => /partite/.test(v.nome)));
+});
 test('pasto libero: nota con le istruzioni, soddisfatta da un pasto fuori', () => {
   const s = conElenchi(), m = generaMenu(s, S, 1), libero = x => verifica(x, S, m).filter(a => /liber/.test(a.testo));
   assert.equal(libero(s).length, 1); assert.ok(!libero(s)[0].grave); s.eventi.push({ id: '1', nome: 'Pizza', data: S, tipo: 'fuori', pasti: ['cena'], persone: [], ospiti: 0, comprare: [] }); assert.equal(libero(s).length, 0);

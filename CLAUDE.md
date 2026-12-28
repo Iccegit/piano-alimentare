@@ -42,6 +42,7 @@ Web app in JavaScript senza dipendenze ne' build. Interfaccia e codice in italia
 - Una voce generica ("verdura", "pesce", "carne magra", "frutta fresca") diventa un alimento preciso: stessa quantita' e stessi gruppi del piano, controllato per allergie e gusti, scritto in `voce.scelti`. Non e' una sostituzione (`fuoriPiano` e' falso) ma nella finestra si dice che l'alimento lo propone l'app. La voce generica resta in fondo alle scelte.
 - Il mese usato per la stagione e' salvato in `menu.mese`.
 - Nomi di componente "opzione N" sono alternative scritte male: `unisciOpzioni` le riunisce all'importazione (e nei piani gia' salvati) e lo segnala nei dubbi.
+- Opzioni con nel nome "occasionalmente" o "prima delle partite" (`OCCASIONALE`) si scelgono solo a mano.
 - "pasto libero" non e' un alimento: si conta con i pasti fuori casa ed e' sempre una nota.
 - `generaMenu` deve restare sotto i 3-4 secondi con due piani da 150 alimenti: `costoPersona` usa contatori riusati apposta.
 

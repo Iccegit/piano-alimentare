@@ -82,6 +82,8 @@ function candidati(ing, scambi, pasto, vietati, persona, altri, mese) {
   }) };
 }
 
+/** Piatti che il piano riserva a certe occasioni: restano fra le scelte, ma non vengono proposti da soli. */
+const OCCASIONALE = /\boccasional|\ball'occasione|\bprima (della|delle|di una) (partit|gar)/i;
 /** Tutte le scelte ammesse per un componente di un pasto, dalla meno costosa. */
 export function variantiDi(opzioni, scambi, persona, pasto, mese) {
   const vietati = divieti(persona), tutte = [], motivi = new Set();
@@ -102,9 +104,9 @@ export function variantiDi(opzioni, scambi, persona, pasto, mese) {
     for (const v of fascio) {
       if (!v.ingredienti.length) continue;
       // I gusti sul nome del piatto valgono solo se il piatto e' rimasto quello originale.
-      const extra = v.scambi.length ? 0 : (persona.nonPiace || []).some(x => contiene(o.nome, x) && !v.ingredienti.some(i => piaciuto(i, x))) ? PESI.sgradito : 0;
+      const extra = v.scambi.length ? 0 : (persona.nonPiace || []).some(x => contiene(o.nome, x) && !v.ingredienti.some(i => piaciuto(i, x))) ? PESI.sgradito : 0, raramente = OCCASIONALE.test(o.nome) ? PESI.generico : 0;
       const nome = v.scelti.length && o.ingredienti.length === 1 ? v.scelti[0].a[0].toUpperCase() + v.scelti[0].a.slice(1) : o.nome;
-      tutte.push({ nome, ...v, originale: o.ingredienti, costo: v.costo + extra });
+      tutte.push({ nome, ...v, originale: o.ingredienti, costo: v.costo + extra + raramente });
     }
   }
   // Lo stesso alimento puo' stare sia fra le opzioni sia in una tabella di scambio: resta la scelta piu' vicina al piano.
@@ -319,7 +321,7 @@ export const voceMenu = (v, x) => (x
 /** Impronta dei dati usati: se cambia, il menu salvato non e' piu' aggiornato. */
 export function firma(stato, settimana) {
   const fine = aggiungiGiorni(settimana, 6);
-  const s = JSON.stringify([6, stato.persone, stato.piani, stato.eventi.filter(e => e.tipo === 'fuori' && !e.rapido && e.data >= settimana && e.data <= fine).map(({ ordini, ...e }) => e)]);
+  const s = JSON.stringify([7, stato.persone, stato.piani, stato.eventi.filter(e => e.tipo === 'fuori' && !e.rapido && e.data >= settimana && e.data <= fine).map(({ ordini, ...e }) => e)]);
   let h = 5381; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 33) ^ s.charCodeAt(i)) >>> 0;
   return h.toString(36);
 }

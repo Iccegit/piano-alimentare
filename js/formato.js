@@ -134,6 +134,7 @@ CAMPI
   - ATTENZIONE: "Opzione 1", "Opzione 2", "Opzione 3" sono alternative, non componenti. Mettile tutte nelle "opzioni" di UNA sola voce con componente "principale". Se dentro un'opzione ci sono scelte ("fiocchi di avena oppure cornflakes"), scrivi l'opzione con il primo alimento e metti gli altri in una tabella di "scambi" valida per quel pasto.
   - "opzioni": le ALTERNATIVE tra cui se ne sceglie una sola.
   - Se il piano dà solo elenchi (un carboidrato, un secondo, una verdura a scelta) usa i componenti "primo", "secondo", "contorno" e "condimento", con un'opzione per alimento. Se scrive solo la categoria ("carne magra", "pesce", "verdura") riporta la categoria con quel nome.
+  - Se un'opzione vale solo in certe occasioni, scrivilo nel nome fra parentesi: "(prima delle partite)", "(occasionalmente)".
   - Alimenti che vanno insieme nella stessa opzione stanno in "ingredienti".
 - "scambi": tabelle di equivalenza. Ogni alimento con la sua quantità equivalente, null se il piano non la indica. "pasti" solo se la tabella vale per certi pasti, altrimenti [].
 - "frequenze": volte a settimana per gruppo. "min" e "max" interi, null se non indicati. "pasti" solo se specificato, altrimenti []. Le frequenze giornaliere vanno in "note". Il pasto libero va qui come gruppo "pasto libero".
