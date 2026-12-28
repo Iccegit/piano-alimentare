@@ -267,14 +267,14 @@ export function generaMenu(stato, settimana, seme = 1) {
 }
 export const voceMenu = (v, x) => (x
   ? { pasto: v.pasto, componente: v.componente, nome: x.nome, ingredienti: x.ingredienti, scambi: x.scambi, ...(x.altroGiorno ? { altroGiorno: true } : {}),
-    // Confronto con cio' che il piano prevedeva: serve solo per le proposte fuori dal piano.
-    ...(fuoriPiano(x) ? { differenza: differenza(x.originale, x.ingredienti) } : {}) }
+    // Confronto con cio' che il piano prevedeva, per ogni piatto modificato.
+    ...(x.altroGiorno || x.scambi.length ? { differenza: differenza(x.originale, x.ingredienti) } : {}) }
   : { pasto: v.pasto, componente: v.componente, scoperto: true, motivi: v.motivi, ingredienti: [], scambi: [] });
 
 /** Impronta dei dati usati: se cambia, il menu salvato non e' piu' aggiornato. */
 export function firma(stato, settimana) {
   const fine = aggiungiGiorni(settimana, 6);
-  const s = JSON.stringify([4, stato.persone, stato.piani, stato.eventi.filter(e => e.tipo === 'fuori' && !e.rapido && e.data >= settimana && e.data <= fine).map(({ ordini, ...e }) => e)]);
+  const s = JSON.stringify([5, stato.persone, stato.piani, stato.eventi.filter(e => e.tipo === 'fuori' && !e.rapido && e.data >= settimana && e.data <= fine).map(({ ordini, ...e }) => e)]);
   let h = 5381; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 33) ^ s.charCodeAt(i)) >>> 0;
   return h.toString(36);
 }
@@ -290,9 +290,10 @@ export function alternative(stato, menu, g, personaId, indice) {
 
 // ---------- controllo finale, indipendente dalla ricerca ----------
 export function verifica(stato, settimana, menu) {
-  const avvisi = [], grave = t => avvisi.push({ grave: true, testo: t }), nota = t => avvisi.push({ grave: false, testo: t });
+  // `posti`: i piatti da toccare per rimediare. `segno`: cosa scrivere accanto a quei piatti.
+  const avvisi = [], metti = grave => (testo, posti = [], segno = '') => avvisi.push({ grave, testo, posti, segno }), grave = metti(true), nota = metti(false);
   for (const persona of stato.persone) {
-    const vietati = divieti(persona), { frequenze, contrasti } = frequenzeDi(stato, persona), senza = [], sgraditi = new Set();
+    const vietati = divieti(persona), { frequenze, contrasti } = frequenzeDi(stato, persona), senza = [], sgraditi = new Map(), voci = [];
     let cambi = 0;
     const previsti = inUso(stato, persona).flatMap(p => [...p.menu.flatMap(m => m.opzioni.flatMap(o => o.ingredienti)), ...p.scambi.flatMap(x => x.alimenti)]);
     const esclusoNelGruppo = gruppo => previsti.some(i => appartiene(i, gruppo) && (ingredienteVietato(i, vietati) || (persona.nonPiace || []).some(x => piaciuto(i, x))));
@@ -302,26 +303,32 @@ export function verifica(stato, settimana, menu) {
       const giornata = menu.giorni[g]?.[persona.id];
       if (!giornata || !giornata.voci.length) { senza.push(GIORNI[g].toLowerCase()); continue; }
       const presi = frequenze.map(() => new Set());
-      for (const v of giornata.voci) {
+      for (const [indice, v] of giornata.voci.entries()) {
         if (saltato(stato, settimana, g, v.pasto, persona.id)) continue;
+        const posto = { g, persona: persona.id, indice }; voci.push([posto, v]);
         const dove = `${persona.nome}, ${GIORNI[g].toLowerCase()} ${NOMI_PASTI[v.pasto].toLowerCase()}`;
-        if (v.scoperto) { nota(`${dove}: da scegliere. Il piano prevede solo piatti con ${v.motivi.join(', ')} e non ho trovato un'alternativa sicura.`); cambi++; continue; }
+        if (v.scoperto) { nota(`${dove}: da scegliere. Il piano prevede solo piatti con ${v.motivi.join(', ')} e non ho trovato un'alternativa sicura.`, [posto], 'nessuna alternativa sicura'); cambi++; continue; }
         if (fuoriPiano(v)) cambi++;
         const male = v.ingredienti.map(i => ingredienteVietato(i, vietati)).find(Boolean) || (v.scambi.length ? null : nomeVietato(v, vietati));
-        if (male) grave(`${dove}: "${v.nome}" contiene ${male}. Rigenera il menu.`);
-        for (const i of v.ingredienti) if ((persona.nonPiace || []).some(x => piaciuto(i, x))) sgraditi.add(i.alimento);
+        if (male) grave(`${dove}: "${v.nome}" contiene ${male}. Rigenera il menu.`, [posto], `contiene ${male}`);
+        for (const i of v.ingredienti) if ((persona.nonPiace || []).some(x => piaciuto(i, x))) sgraditi.set(i.alimento, [...(sgraditi.get(i.alimento) || []), posto]);
         frequenze.forEach((f, i) => { if ((!f.pasti.length || f.pasti.includes(v.pasto)) && v.ingredienti.some(x => appartiene(x, f.gruppo))) presi[i].add(v.pasto); });
       }
       presi.forEach((s, i) => { conta[i] += s.size; });
     }
     if (senza.length) nota(`${persona.nome}: il piano non prevede nulla per ${senza.join(', ')}.`);
+    // Piatti con un'alternativa che toglie (o aggiunge) il gruppo di alimenti contato.
+    const ha = (v, f) => v.ingredienti.some(x => appartiene(x, f.gruppo));
+    const rimedi = (f, togliere) => voci.filter(([p, v]) => (!f.pasti.length || f.pasti.includes(v.pasto)) && !v.scoperto && ha(v, f) === togliere
+      && alternative(stato, menu, p.g, p.persona, p.indice).some(a => !a.scoperto && ha(a, f) !== togliere)).map(([p]) => p);
+    const sbilancio = (dillo, testo, f, togliere, segno) => { const posti = rimedi(f, togliere); dillo(testo + (posti.length ? '' : ' Nel menu non c\'è un piatto da cambiare per rimediare: parlane con chi ha scritto il piano.'), posti, segno); };
     frequenze.forEach((f, i) => {
       // Se ci sono sostituzioni, lo scostamento e' una conseguenza attesa e non un errore.
       const attesa = cambi || esclusoNelGruppo(f.gruppo), dillo = attesa ? nota : grave, perche = attesa ? ' Dipende dagli alimenti esclusi o sostituiti.' : '';
-      if (f.min != null && conta[i] < f.min) dillo(`${persona.nome}: ${f.gruppo} ${conta[i]} volte, il piano ne chiede almeno ${f.min}.${perche}`);
-      if (f.max != null && conta[i] > f.max) dillo(`${persona.nome}: ${f.gruppo} ${conta[i]} volte, il piano ne ammette al massimo ${f.max}.${perche}`);
+      if (f.min != null && conta[i] < f.min) sbilancio(dillo, `${persona.nome}: ${f.gruppo} ${conta[i]} volte, il piano ne chiede almeno ${f.min}.${perche}`, f, false, `qui puoi aggiungere ${f.gruppo}`);
+      if (f.max != null && conta[i] > f.max) sbilancio(dillo, `${persona.nome}: ${f.gruppo} ${conta[i]} volte, il piano ne ammette al massimo ${f.max}.${perche}`, f, true, `contiene ${f.gruppo}, sopra il massimo`);
     });
-    if (sgraditi.size) nota(`${persona.nome}: ci sono ancora alimenti non graditi (${[...sgraditi].join(', ')}). Tocca il piatto per cambiarli.`);
+    for (const [a, posti] of sgraditi) nota(`${persona.nome}: c'è ancora un alimento non gradito (${a}).`, posti, `non gradito: ${a}`);
   }
   return avvisi;
 }

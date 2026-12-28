@@ -11,6 +11,7 @@ Web app in JavaScript senza dipendenze ne' build. Interfaccia e codice in italia
 - McDonald's: `js/mcdonalds.js` (valori ufficiali italiani con data e pagina) e `js/fuori.js`. L'ordine sta in `evento.ordini["idPersona|pasto"]`, non entra in `firma`, non modifica gli altri pasti. mcdonalds.it rifiuta i programmi automatici: non aggirarlo. Valori presi solo dalle schede ufficiali; i PDF riassunti da un'AI forniti il 28/12/2026 erano sbagliati su dolci, bevande e McCafe'. Allergeni assenti = "non verificati", mai "adatto".
 - "Pranzo da McDonald's" (feriali): crea un evento `rapido: true` per persona e giorno con un ordine di `MENU_RAPIDI`. Gli eventi rapidi non entrano in `firma`: il menu gia' fatto resta com'e' e la spesa toglie i pasti saltati.
 - Il primo numero in `firma` (motore.js) va aumentato quando cambiano `js/nutrienti.js` o il calcolo del menu: cosi' chi ha un menu salvato vede "Rigenera".
+- Ogni avviso di `verifica` che riguarda dei piatti ha `posti` (dove intervenire) e `segno`: l'app mostra il pulsante che apre il piatto e lo stesso segno nel giorno. Niente avvisi senza indicare dove agire.
 - Lattosio (intolleranza) e latte (allergia) sono distinti: i prodotti "senza lattosio" vanno bene solo per il primo.
 - Spesa in tre posti (`postoDi`): freschi, settimana, scorte del mese. Le spunte delle scorte (`stato.scorte`) valgono per tutte le settimane; le quantita' si arrotondano solo a schermo.
 - I dati importati passano sempre da `h()` come testo, mai da innerHTML.

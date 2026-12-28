@@ -188,6 +188,7 @@ test('confronto: conta solo cio\' che cambia, null se manca un dato', () => {
   const m = ing('merluzzo', { qta: 200 }), x = ing('barretta');
   assert.deepEqual(differenza([m, x], [ing('salmone', { qta: 200 }), x]), [228, 3, 2, 23]); assert.equal(differenza([m], [x]), null); assert.deepEqual(differenza([m, x], [x]), [-142, -34, 0, -1]);
   assert.deepEqual(apporto({ alimento: 'uova', qta: 2, unita: 'pz' }).map(Math.round), [128, 12, 0, 9]);
+  assert.deepEqual(apporto({ alimento: 'mela', qta: 1, unita: 'pz' }).map(Math.round), [66, 0, 15, 0]); assert.ok(apporto({ alimento: 'banane', qta: 1, unita: 'pz' })); assert.equal(apporto({ alimento: 'finocchio', qta: 1, unita: 'pz' }), null);
   assert.ok(rilevante([252, 5, 0, 25])); assert.match(testoDifferenza([252, 5, 0, 25]), /rilevante: \+252 kcal/); assert.match(testoDifferenza(null), /non disponibile/);
 });
 test('proposte: quantita\' su proteine o carboidrati, calorie limitate, le piu\' vicine prima', () => {
@@ -221,6 +222,20 @@ test('pranzo rapido: menu invariato, spesa ridotta, backup completo', () => {
   s.eventi = [{ id: 'r', nome: "McDonald's", data: S, tipo: 'fuori', pasti: ['pranzo'], persone: [id], ospiti: 0, comprare: [], rapido: true, ordini: { [id + '|pranzo']: { ...MENU_RAPIDI[0].ordine } } }];
   assert.equal(firma(s, S), f); assert.ok(somma() < prima); assert.deepEqual(normalizza(JSON.parse(JSON.stringify(s))).eventi, s.eventi);
   delete s.eventi[0].rapido; assert.notEqual(firma(s, S), f);
+});
+test('avvisi: indicano piatti su cui si puo\' davvero intervenire', () => {
+  const s = base({}, { nonPiace: ['pasta', 'pesce'] }), m = generaMenu(s, S, 1);
+  // Si forza uno squilibrio: ogni voce prende l'alternativa senza pesce, se c'e'.
+  const pesce = v => v.ingredienti.some(i => i.gruppi?.includes('pesce') || /merluzzo|salmone|orata|tonno/.test(i.alimento)), a = s.persone[0].id;
+  for (let g = 0; g < 7; g++) m.giorni[g][a].voci.forEach((v, i) => { if (pesce(v)) { const x = alternative(s, m, g, a, i).find(y => !y.scoperto && !pesce(y)); if (x) m.giorni[g][a].voci[i] = x; } });
+  const tutti = verifica(s, S, m); let provati = 0;
+  for (const x of tutti) for (const q of x.posti) { assert.ok(x.segno); assert.ok(m.giorni[q.g][q.persona].voci[q.indice]); if (/almeno/.test(x.testo)) { provati++; assert.ok(alternative(s, m, q.g, q.persona, q.indice).length > 1); } }
+  assert.ok(tutti.length > 0); assert.ok(provati > 0);
+});
+test('ogni piatto modificato ha la differenza, anche gli scambi del piano', () => {
+  const s = base({ allergeni: ['glutine'] }), m = generaMenu(s, S, 1), voci = m.giorni.flatMap(g => Object.values(g).flatMap(x => x?.voci || []));
+  const cambiati = voci.filter(v => v.scambi.length); assert.ok(cambiati.some(v => !fuoriPiano(v))); assert.ok(cambiati.every(v => 'differenza' in v)); assert.ok(voci.filter(v => !v.scambi.length && !v.altroGiorno).every(v => !('differenza' in v)));
+  assert.match(testoDifferenza([10, 0, 0, 0], 'alla scelta attuale'), /^Rispetto alla scelta attuale: \+10 kcal/);
 });
 test('date e backup', () => {
   assert.equal(lunediDi('2027-01-10'), S); assert.equal(lunediDi(S), S);

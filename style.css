@@ -18,6 +18,7 @@ button.pericolo { color: var(--rosso); } button:disabled { opacity: .5; }
 .scheda > h2 { margin: 0 0 4px; } .oggi { border: 2px solid var(--verde); }
 .avviso { background: var(--giallo-ch); border-radius: 10px; padding: 10px 12px; margin: 8px 0; } .avviso.grave { background: var(--rosso-ch); }
 .avviso.scelta { background: var(--chiaro); } .piatto .proposta { color: var(--verde); font-size: .9rem; } .piatto .rilevante { color: var(--rosso); font-size: .9rem; } .prodotto { padding: 6px 0; } .prodotto .nome span { display: block; font-size: .85rem; } .prodotto .rilevante { color: var(--rosso); } .prodotto a { color: var(--verde); font-size: .85rem; display: inline-block; padding: 8px 0; } .riga.prodotto button { border: 1px solid var(--riga); min-width: 44px; font-size: 1.1rem; color: inherit; } summary { min-height: 44px; padding: 10px 0; cursor: pointer; }
+.avviso .vai { display: block; width: 100%; text-align: left; margin: 6px 0; min-height: 44px; overflow-wrap: anywhere; } .piatto .segno { font-size: .9rem; background: var(--giallo-ch); border-radius: 6px; padding: 2px 6px; margin-top: 4px; } .piatto .segno.grave { background: var(--rosso-ch); }
 .avviso ul { margin: 4px 0; padding-left: 20px; }
 .piatto { display: block; width: 100%; text-align: left; border: 0; border-top: 1px solid var(--riga); border-radius: 0; background: none; padding: 8px 0; min-height: 44px; overflow-wrap: anywhere; }
 .piatto b { font-weight: 600; } .piatto span { display: block; } .piatto .scoperto { color: var(--rosso); }

@@ -28,7 +28,7 @@ const PORTA = 8137, URL_ = `http://localhost:${PORTA}/`, FOTO = process.env.FOTO
       assert.equal(await p.locator('main').getByText(/(^|[ ,:])pasta \d/).count(), 0); await foto('menu');
     });
     await passo('cambio di un piatto', async () => {
-      const piatto = p.locator('#giorno0 .piatto', { hasText: /Mela|Banana/ }), prima = await piatto.locator('b').innerText(); await piatto.click(); await p.locator('dialog .piatto:not([disabled])').first().click();
+      const piatto = p.locator('#giorno0 .piatto', { hasText: /Mela|Banana/ }), prima = await piatto.locator('b').innerText(); await piatto.click(); const alt = p.locator('dialog .piatto:not([disabled])'); for (let k = 0; k < await alt.count(); k++) assert.match(await alt.nth(k).innerText(), /alla scelta attuale|non disponibile/); await p.locator('dialog .piatto', { hasText: 'scelta attuale)' }).getByText(/^\d+ kcal/).waitFor(); await foto('alternative'); await alt.first().click();
       assert.notEqual(await p.locator('#giorno0 .piatto', { hasText: /Mela|Banana/ }).locator('b').innerText(), prima);
     });
     await passo('evento: menu da aggiornare, pasto fuori', async () => {
@@ -62,7 +62,7 @@ const PORTA = 8137, URL_ = `http://localhost:${PORTA}/`, FOTO = process.env.FOTO
     });
     await passo('esempio per due persone', async () => {
       await scheda('Persone'); await btn('Cancella tutto').click(); await btn('Prova con un esempio').click(); await p.getByText('Marco (esempio):').first().waitFor(); assert.equal(await p.getByText('Da sistemare').count(), 0); await foto('esempio');
-      await scheda('Persone'); await btn('Modifica').first().click(); await p.getByLabel('Pesce', { exact: true }).check(); await btn('Salva').click(); await scheda('Menu'); await btn('Rigenera').click(); await p.getByText('Sostituzioni proposte', { exact: true }).waitFor(); assert.equal(await p.getByText('Da sistemare').count(), 0); await foto('proposte');
+      await scheda('Persone'); await btn('Modifica').first().click(); await p.getByLabel('Pesce', { exact: true }).check(); await btn('Salva').click(); await scheda('Menu'); await btn('Rigenera').click(); await p.locator('.avviso .vai, .avviso summary').first().waitFor({ state: 'attached' }); const det = p.locator('.avviso summary').first(); if (await det.count()) await det.click(); await p.locator('.avviso .vai').first().scrollIntoViewIfNeeded(); await p.getByText(/pesce 0 volte.*Nel menu non c'è un piatto da cambiare/).waitFor(); await foto('avvisi'); await p.locator('.avviso .vai').first().click(); await p.locator('dialog h2', { hasText: 'Cambia' }).waitFor(); await btn('Chiudi').click(); if (await p.locator('.avviso .vai').count()) assert.ok(await p.locator('main').getByText(/^Proposta: |^Da sapere: |^Da sistemare: /).count()); await p.getByText('Sostituzioni proposte', { exact: true }).waitFor(); assert.equal(await p.getByText('Da sistemare').count(), 0); await foto('proposte');
       await p.locator('.piatto', { has: p.locator('.proposta') }).first().click(); assert.ok(await p.locator('dialog .piatto:not([disabled])').count() >= 2); await p.locator('dialog').getByText(/kcal, proteine/).first().waitFor(); await foto('scelte'); await btn('Chiudi').click(); await scheda('Spesa'); await p.evaluate(() => scrollTo(0, [...document.querySelectorAll('h2')].find(x => /Scorte/.test(x.textContent)).offsetTop - 20)); await foto('scorte');
     });
     assert.deepEqual(errori, []); console.log('Tutto superato');
