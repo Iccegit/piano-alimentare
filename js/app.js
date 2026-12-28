@@ -198,11 +198,11 @@ function finestraRapida(g) {
       stato.eventi.push({ id: nuovoId(), nome: "McDonald's", data: aggiungiGiorni(settimana, d), tipo: 'fuori', pasti: ['pranzo'], persone: [p.id], ospiti: 0, comprare: [], rapido: true, ordini: { [p.id + '|pranzo']: { ...x.ordine } } });
     chiudi(); registra();
   };
-  apri(h('h2', {}, "Pranzo da McDonald's"), persone.length > 1 ? chi : null, giorni,
+  apri(h('h2', {}, "Pranzo da McDonald's" + (persone.length === 1 && stato.persone.length > 1 ? ': ' + persone[0].nome : '')), persone.length > 1 ? chi : null, giorni,
     persone.some(p => p.allergeni.length || daVerificare(p).length) ? h('div', { class: 'avviso grave' }, 'Allergeni non verificati: prima di ordinare controlla la tabella ufficiale e chiedi al ristorante.') : null,
     MENU_RAPIDI.map(x => { const t = totale(x.ordine); return h('button', { type: 'button', class: 'piatto', onclick: () => scegli(x) }, h('b', {}, x.nome), h('span', { class: 'tenue' }, `${testoValori(t.v)}, sale ${String(t.sale).replace('.', ',')} g`)); }),
     h('p', {}, h('a', { href: ALLERGENI_MC, target: '_blank', rel: 'noopener noreferrer' }, 'Tabella ufficiale degli allergeni')),
-    h('p', { class: 'tenue' }, 'Tocca un menu per confermare. Poi puoi cambiare i prodotti toccando "Fuori" nel giorno.'), h('div', { class: 'azioni' }, annulla()));
+    h('p', { class: 'tenue' }, 'Tocca un menu per confermare.' + (persone.length > 1 ? ' Se prendete menu diversi, scegli una persona alla volta.' : '') + ' Poi puoi cambiare i prodotti toccando "Fuori" nel giorno.'), h('div', { class: 'azioni' }, annulla()));
 }
 function finestraMc(ev, p, pasto, voci) {
   const k = p.id + '|' + pasto, ordine = { ...(ev.ordini?.[k] || {}) }, somma = h('div', { class: 'piatto', 'aria-live': 'polite' }), altre = daVerificare(p);

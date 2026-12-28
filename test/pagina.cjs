@@ -71,6 +71,20 @@ const PORTA = 8137, URL_ = `http://localhost:${PORTA}/`, FOTO = process.env.FOTO
       await scheda('Persone'); await btn('Modifica').first().click(); await p.getByLabel('Pesce', { exact: true }).check(); await btn('Salva').click(); await scheda('Menu'); await btn('Rigenera').click(); await p.locator('.avviso .vai, .avviso summary').first().waitFor({ state: 'attached' }); const det = p.locator('.avviso summary').first(); if (await det.count()) await det.click(); await p.locator('.avviso .vai').first().scrollIntoViewIfNeeded(); await p.getByText(/pesce 0 volte.*Nel menu non c'è un piatto da cambiare/).waitFor(); await foto('avvisi'); assert.ok(await p.locator('#giorni .segnato').count() > 0); await p.locator('.avviso .vai').first().click(); await p.locator('dialog h2', { hasText: 'Cambia' }).waitFor(); await btn('Chiudi').click(); if (await p.locator('.avviso .vai').count()) assert.ok(await p.locator('main').getByText(/^Proposta: |^Da sapere: |^Da sistemare: /).count()); await p.getByText('Sostituzioni proposte', { exact: true }).waitFor(); assert.equal(await p.getByText('Da sistemare').count(), 0); await foto('proposte');
       await p.locator('.piatto', { has: p.locator('.proposta') }).first().click(); assert.ok(await p.locator('dialog .piatto:not([disabled])').count() >= 2); await p.locator('dialog').getByText(/kcal, proteine/).first().waitFor(); await foto('scelte'); await btn('Chiudi').click(); await scheda('Spesa'); await p.evaluate(() => scrollTo(0, [...document.querySelectorAll('h2')].find(x => /Scorte/.test(x.textContent)).offsetTop - 20)); await foto('scorte');
     });
+    await passo("pranzo da McDonald's: una persona, l'altra o tutte e due", async () => {
+      await scheda('Persone'); await btn('Cancella tutto').click(); await btn('Prova con un esempio').click(); await scheda('Menu');
+      const pranzo = p.locator('.giorno .scheda', { has: p.locator('h3', { hasText: 'Pranzo' }) }), rapido = async (chi, menu) => { await btn("Pranzo da McDonald's").click(); for (const n of chi) await p.locator('dialog').getByLabel(n).check(); await p.locator('dialog .piatto', { hasText: menu }).click(); };
+      const fuori = n => pranzo.locator('.piatto', { hasText: 'Fuori: ' + n }), pasta = async () => { await scheda('Spesa'); await apriListe(); const t = await p.locator('.lista label').allInnerTexts(); await scheda('Menu'); return t.join('|'); };
+      const giorni = { Anna: 0, Marco: 1 }, intera = await pasta();
+      for (const [n, g] of Object.entries(giorni)) {
+        const altro = n === 'Anna' ? 'Marco' : 'Anna'; await giorno(g); await rapido([n], 'Double Cheeseburger'); await fuori(n).waitFor(); assert.equal(await fuori(altro).count(), 0);
+        assert.ok(await pranzo.locator('.di', { hasText: altro }).count() > 0, altro + ' ha perso il pranzo'); assert.equal(await pranzo.locator('.di', { hasText: n }).count(), 0); assert.notEqual(await pasta(), intera, 'spesa invariata');
+      }
+      await giorno(0); await btn("Pranzo da McDonald's").click(); await p.locator('dialog h2', { hasText: "McDonald's: Marco" }).waitFor(); await p.locator('dialog .piatto', { hasText: 'Chickenburger' }).click();
+      assert.match(await fuori('Anna').innerText(), /Double Cheeseburger/); assert.match(await fuori('Marco').innerText(), /Chickenburger/); assert.equal(await btn("Pranzo da McDonald's").count(), 0);
+      await giorno(2); await rapido([], 'Chickenburger'); await p.getByText("Scegli chi va da McDonald's").waitFor(); await foto('rapido-chi'); await btn('Chiudi').click(); await rapido(['Anna', 'Marco'], 'Chickenburger'); await fuori('Anna').waitFor(); await fuori('Marco').waitFor(); await foto('rapido-due');
+      await fuori('Anna').click(); await btn('Torna al piatto del piano').click(); assert.equal(await fuori('Anna').count(), 0); await fuori('Marco').waitFor();
+    });
     assert.deepEqual(errori, []); console.log('Tutto superato');
   } catch (e) { console.error('FALLITO', e, errori); process.exitCode = 1; } finally { srv.kill(); await b.close(); }
 })();
