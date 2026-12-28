@@ -4,7 +4,7 @@ import { ALLERGENI, REPARTI, POSTI } from './alimenti.js';
 import { generaMenu, verifica, firma, alternative, cottureUnite, lunediDi, aggiungiGiorni, saltato, eventiDi, fuoriPiano, pianiDi } from './motore.js';
 import { calcolaSpesa, formatta, quantita, presa } from './spesa.js';
 import { testoDifferenza, rilevante } from './confronto.js';
-import { PRODOTTI, FONTE_MC } from './mcdonalds.js';
+import { PRODOTTI, FONTE_MC, ALLERGENI_MC } from './mcdonalds.js';
 import { righe, totale, nonAdatto, daVerificare, previsto } from './fuori.js';
 import { FONTE } from './nutrienti.js';
 import { PIANO_GIORNI, PIANO_OPZIONI } from './esempio.js';
@@ -138,6 +138,7 @@ function finestraMc(ev, p, pasto, voci) {
   };
   aggiorna();
   apri(h('h2', {}, `McDonald's: ${p.nome}, ${NOMI_PASTI[pasto].toLowerCase()}`), p.allergeni.length || altre.length ? h('div', { class: 'avviso grave' }, 'L\'app non conosce gli allergeni di questi prodotti. Prima di ordinare apri la scheda ufficiale e chiedi al ristorante, anche per le possibili contaminazioni' + (altre.length ? `. Questi alimenti non sono tra gli allergeni dichiarati, verificali a parte: ${altre.join(', ')}` : '') + '.') : null, h('div', { class: 'scheda' }, somma),
+    h('p', {}, h('a', { href: ALLERGENI_MC, target: '_blank', rel: 'noopener noreferrer' }, 'Tabella ufficiale degli allergeni')),
     [...new Set(PRODOTTI.map(x => x.cat))].map((c, i) => h('details', { open: i === 0 }, h('summary', {}, c), PRODOTTI.filter(x => x.cat === c).map(riga))),
     h('p', { class: 'tenue' }, `${FONTE_MC} Ricette e valori possono cambiare. L'app non modifica gli altri pasti per compensare.`),
     h('div', { class: 'azioni' }, bottone('Salva', () => { const o = { ...(ev.ordini || {}) }; if (Object.keys(ordine).length) o[k] = ordine; else delete o[k]; if (Object.keys(o).length) ev.ordini = o; else delete ev.ordini; chiudi(); registra(); }, 'primario'), annulla()));
