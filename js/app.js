@@ -127,7 +127,7 @@ function vaiGiorno(n) { giorno = { n, tutti: false }; disegna(); scrollTo(0, 0);
 /** Striscia dei giorni. Pallino: piatto adattato; barra rossa: qualcosa da sistemare. */
 function strisciaGiorni() {
   const m = scheda === 'menu' && stato.menu[settimana]; if (!m || !stato.piani.length) return [];
-  const gravi = new Set(verifica(stato, settimana, m).filter(a => a.grave).flatMap(a => a.posti.map(x => x.g))), adattati = new Set(proposteDi(m).map(x => x.g));
+  const gravi = new Set(verifica(stato, settimana, m).filter(a => a.grave && !a.rimedio).flatMap(a => a.posti.map(x => x.g))), adattati = new Set(proposteDi(m).map(x => x.g));
   return GIORNI.map((nome, g) => {
     const data = aggiungiGiorni(settimana, g), nota = gravi.has(g) ? ', da sistemare' : adattati.has(g) ? ', piatti adattati' : '';
     return h('button', { type: 'button', class: [data === oggi() && 'oggi', nota && 'segnato', gravi.has(g) && 'grave'].filter(Boolean).join(' '), 'aria-current': !giorno.tutti && g === giorno.n ? 'date' : null, 'aria-label': `${nome} ${dataBreve(data)}${data === oggi() ? ', oggi' : ''}${nota}`, onclick: () => vaiGiorno(g) }, nome.slice(0, 3), h('b', {}, String(Number(data.slice(8)))));
@@ -176,7 +176,7 @@ function vistaPasto(m, g, pasto, segni) {
     }),
     piatti.map(({ v, chi }) => h('button', { type: 'button', class: 'piatto', onclick: () => finestraPiatto(m, g, chi) },
       h('b', {}, v.scoperto ? 'Da scegliere' : titolo(v)), etichetta(v),
-      unite(chi).map(({ c, testo, nomi }) => [h('span', { class: 'tenue' }, di(nomi), testo), confronto(c.v), segniDi(c).map(a => h('span', { class: 'segno' + (a.grave ? ' grave' : '') }, `${a.grave ? 'Da sistemare' : 'Da sapere'}: ${a.segno}`))]))));
+      unite(chi).map(({ c, testo, nomi }) => [h('span', { class: 'tenue' }, di(nomi), testo), confronto(c.v), segniDi(c).map(a => h('span', { class: 'segno' + (a.grave && !a.rimedio ? ' grave' : '') }, `${a.rimedio ? 'Suggerimento' : a.grave ? 'Da sistemare' : 'Da sapere'}: ${a.segno}`))]))));
 }
 const eventoFuori = (g, pasto, id) => eventiDi(stato, settimana, g, pasto, id).find(e => e.tipo === 'fuori');
 const testoValori = v => `${v[0]} kcal, proteine ${v[1]} g, carboidrati ${v[2]} g, grassi ${v[3]} g`;

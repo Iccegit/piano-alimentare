@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { validaPiano, leggiRisposta, RICHIESTA, PASTI } from '../js/formato.js';
-import { generaMenu, verifica, lunediDi, frequenzeDi, alternative, cottureUnite, variantiDi, fuoriPiano, firma } from '../js/motore.js';
+import { generaMenu, verifica, lunediDi, aggiungiGiorni, frequenzeDi, alternative, cottureUnite, variantiDi, fuoriPiano, firma } from '../js/motore.js';
 import { calcolaSpesa, periodi, quantita, formatta, presa } from '../js/spesa.js';
 import { divieti, ingredienteVietato, nomeVietato, repartoDi } from '../js/alimenti.js';
 import { chiave } from '../js/testo.js';
@@ -236,6 +236,12 @@ test('ogni piatto modificato ha la differenza, anche gli scambi del piano', () =
   const s = base({ allergeni: ['glutine'] }), m = generaMenu(s, S, 1), voci = m.giorni.flatMap(g => Object.values(g).flatMap(x => x?.voci || []));
   const cambiati = voci.filter(v => v.scambi.length); assert.ok(cambiati.some(v => !fuoriPiano(v))); assert.ok(cambiati.every(v => 'differenza' in v)); assert.ok(voci.filter(v => !v.scambi.length && !v.altroGiorno).every(v => !('differenza' in v)));
   assert.match(testoDifferenza([10, 0, 0, 0], 'alla scelta attuale'), /^Rispetto alla scelta attuale: \+10 kcal/);
+});
+test('pasto fuori: la frequenza mancata e\' una nota, non un errore', () => {
+  const s = base(), m = generaMenu(s, S, 1), a = s.persone[0].id; assert.deepEqual(gravi(s, m), []);
+  const conPesce = m.giorni.flatMap((d, g) => d[a].voci.filter(v => v.ingredienti.some(i => i.gruppi.includes('pesce'))).map(v => [g, v.pasto]));
+  for (const [g, pasto] of conPesce) s.eventi.push({ id: 'x' + g + pasto, nome: "McDonald's", data: aggiungiGiorni(S, g), tipo: 'fuori', pasti: [pasto], persone: [a], ospiti: 0, comprare: [], rapido: true });
+  assert.deepEqual(gravi(s, m), []); assert.ok(verifica(s, S, m).some(x => /pesce 0 volte.*Dipende dai pasti fuori casa/.test(x.testo)));
 });
 test('date e backup', () => {
   assert.equal(lunediDi('2027-01-10'), S); assert.equal(lunediDi(S), S);
