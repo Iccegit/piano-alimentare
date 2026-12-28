@@ -1,0 +1,8 @@
+node_modules/
+# Il repository e' pubblico: mai piani veri o backup, sono dati sanitari.
+*.pdf
+*.jpg
+*.jpeg
+*.heic
+piano-alimentare-*.json
+privato/

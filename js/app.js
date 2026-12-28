@@ -1,0 +1,276 @@
+import { carica, salva, vuoto, normalizza, nuovoId, eChiave } from './stato.js';
+import { leggiRisposta, validaPiano, RICHIESTA, GIORNI, PASTI, NOMI_PASTI } from './formato.js';
+import { ALLERGENI, REPARTI } from './alimenti.js';
+import { generaMenu, verifica, firma, alternative, cottureUnite, lunediDi, aggiungiGiorni, saltato, eventiDi, pianiDi } from './motore.js';
+import { calcolaSpesa, formatta, quantita, presa } from './spesa.js';
+import { PIANO_GIORNI, PIANO_OPZIONI } from './esempio.js';
+
+const $ = id => document.getElementById(id);
+const oggi = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
+const dataBreve = iso => iso.slice(8) + '/' + iso.slice(5, 7);
+let { stato, errore } = carica();
+let scheda = 'menu', settimana = lunediDi(oggi());
+
+/** Crea un elemento. Il testo passa sempre da nodi di testo: i dati importati non diventano mai HTML. */
+function h(tag, attr = {}, ...figli) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attr)) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (['value', 'checked', 'disabled', 'open'].includes(k)) e[k] = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  e.append(...figli.flat(Infinity).filter(f => f != null && f !== false));
+  return e;
+}
+const bottone = (t, onclick, classe) => h('button', { type: 'button', class: classe, onclick }, t);
+const campo = (t, ctrl) => h('label', { class: 'campo' }, h('span', {}, t), ctrl);
+const spunte = (titolo, voci, scelti) => h('fieldset', {}, h('legend', {}, titolo), h('div', { class: 'scelte' }, voci.map(([v, t]) => h('label', {}, h('input', { type: 'checkbox', value: v, checked: scelti.includes(v) }), t))));
+const lette = fs => [...fs.querySelectorAll('input:checked')].map(i => i.value);
+const elenco = t => t.split(/[,\n;]/).map(x => x.trim()).filter(Boolean);
+
+let timer;
+const avvisoBreve = $('messaggio');
+function messaggio(t) {
+  const m = avvisoBreve, d = $('finestra');
+  // Con una finestra aperta il resto della pagina e' inerte: il messaggio va messo li' dentro.
+  (d.open ? d : document.body).append(m); m.textContent = t;
+  if (m.showPopover) { if (m.matches(':popover-open')) m.hidePopover(); m.showPopover(); }
+  clearTimeout(timer); timer = setTimeout(() => { m.textContent = ''; m.hidePopover?.(); }, 4500);
+}
+function registra() {
+  try { salva(stato); } catch { messaggio('Attenzione: il dispositivo non riesce a salvare i dati. Scarica un backup.'); }
+  disegna();
+}
+function apri(...figli) { const d = $('finestra'); d.replaceChildren(...figli.flat(Infinity).filter(Boolean)); if (!d.open) d.showModal(); d.scrollTop = 0; }
+const chiudi = () => $('finestra').close();
+const annulla = () => bottone('Chiudi', chiudi);
+async function copia(t) {
+  try { await navigator.clipboard.writeText(t); messaggio('Testo copiato'); }
+  catch { apri(h('h2', {}, 'Copia questo testo'), h('textarea', { readonly: true, value: t }), annulla()); }
+}
+
+// ---------- Menu ----------
+function crea(seme) {
+  if (!stato.piani.some(p => p.menu.length)) return messaggio('Prima carica almeno un piano, nella sezione Persone');
+  stato.menu[settimana] = generaMenu(stato, settimana, seme);
+  registra();
+}
+const descrivi = v => v.ingredienti.map(i => `${i.alimento} ${formatta(i.qta, i.unita)}`).join(', ');
+const testoScambi = v => v.scambi.map(s => `${s.a} al posto di ${s.da}`).join(', ');
+
+function vistaMenu() {
+  if (!stato.piani.length) return h('section', { class: 'scheda' }, h('h2', {}, 'Per iniziare'),
+    h('p', {}, 'Aggiungi le persone, le loro allergie e i piani del professionista. L\'app propone un menu comune e prepara le liste della spesa.'),
+    h('div', { class: 'azioni' }, bottone('Aggiungi una persona', () => { scheda = 'persone'; disegna(); finestraPersona(); }, 'primario'), bottone('Prova con un esempio', esempio)));
+  const m = stato.menu[settimana];
+  if (!m) return h('section', { class: 'scheda' }, h('p', {}, 'Nessun menu per questa settimana.'), h('p', { class: 'tenue' }, 'Prima di crearlo, inserisci cene fuori e feste nella sezione Eventi.'), h('div', { class: 'azioni' }, bottone('Crea il menu', () => crea(1), 'primario')));
+  const avvisi = verifica(stato, settimana, m), cotture = cottureUnite(stato, settimana, m);
+  const riquadro = (classe, titolo, righe) => righe.length ? h('div', { class: 'avviso ' + classe }, h('b', {}, titolo), h('ul', {}, righe.map(r => h('li', {}, r)))) : null;
+  return [
+    m.firma !== firma(stato, settimana) && h('div', { class: 'avviso grave' }, h('b', {}, 'Menu non aggiornato. '), 'Persone, piani o eventi sono cambiati dopo la creazione.', h('div', { class: 'azioni' }, bottone('Rigenera', () => crea(m.seme), 'primario'))),
+    riquadro('grave', 'Da sistemare', avvisi.filter(a => a.grave).map(a => a.testo)),
+    riquadro('', 'Da sapere', avvisi.filter(a => !a.grave).map(a => a.testo)),
+    GIORNI.map((nome, g) => {
+      const data = aggiungiGiorni(settimana, g);
+      return h('section', { class: 'scheda' + (data === oggi() ? ' oggi' : ''), id: 'giorno' + g }, h('h2', {}, `${nome} ${dataBreve(data)}`),
+        stato.eventi.filter(e => e.data === data).map(e => h('p', { class: 'tenue' }, 'Evento: ' + e.nome)),
+        PASTI.map(pasto => vistaPasto(m, g, pasto)));
+    }),
+    riquadro('', 'Cucina una volta sola', cotture.map(c => `${c.nome}: ${GIORNI[c.giorno].toLowerCase()} a cena prepara anche il pranzo di ${GIORNI[c.giorno + 1].toLowerCase()} (${formatta(c.cena, c.unita)} + ${formatta(c.pranzo, c.unita)}). Conserva subito in frigo.`)),
+    h('div', { class: 'azioni' }, bottone('Proponi un altro menu', () => { if (confirm('Sostituire il menu di questa settimana? Le scelte fatte a mano si perdono.')) crea(m.seme + 1); })),
+    h('p', { class: 'tenue' }, 'Tocca un piatto per cambiarlo. In caso di allergia controlla sempre le etichette: l\'app non può conoscere tutti gli ingredienti dei prodotti.'),
+  ];
+}
+function vistaPasto(m, g, pasto) {
+  const piatti = new Map(), fuori = [];
+  for (const p of stato.persone) {
+    const voci = m.giorni[g]?.[p.id]?.voci || [];
+    if (!voci.some(v => v.pasto === pasto)) continue;
+    if (saltato(stato, settimana, g, pasto, p.id)) { fuori.push(p.nome); continue; }
+    voci.forEach((v, i) => {
+      if (v.pasto !== pasto) return;
+      const k = v.scoperto ? `scoperto ${p.id} ${i}` : v.nome + '|' + v.ingredienti.map(x => x.alimento).sort().join('|');
+      if (!piatti.has(k)) piatti.set(k, { v, chi: [] });
+      piatti.get(k).chi.push({ p, i, v });
+    });
+  }
+  if (!piatti.size && !fuori.length) return null;
+  return [h('h3', {}, NOMI_PASTI[pasto]), fuori.length ? h('p', { class: 'tenue' }, 'Fuori: ' + fuori.join(', ')) : null,
+    [...piatti.values()].map(({ v, chi }) => h('button', { type: 'button', class: 'piatto', onclick: () => finestraPiatto(m, g, chi) },
+      v.scoperto ? h('b', { class: 'scoperto' }, 'Nessuna scelta compatibile') : h('b', {}, v.nome),
+      v.scambi.length ? h('span', { class: 'tenue' }, 'Scambio: ' + testoScambi(v)) : null,
+      chi.map(c => h('span', { class: 'tenue' }, `${c.p.nome}: ${c.v.scoperto ? 'non può mangiare ' + c.v.motivi.join(', ') : descrivi(c.v)}`))))];
+}
+function finestraPiatto(m, g, chi) {
+  if (m.firma !== firma(stato, settimana)) return messaggio('Prima rigenera il menu: i dati sono cambiati');
+  apri(h('h2', {}, `Cambia: ${GIORNI[g].toLowerCase()}, ${NOMI_PASTI[chi[0].v.pasto].toLowerCase()}`), chi.map(({ p, i, v }) => {
+    const alt = alternative(stato, m, g, p.id, i), ora = JSON.stringify(v);
+    return h('section', { class: 'scheda' }, h('h2', {}, p.nome), alt.length < 2 ? h('p', { class: 'tenue' }, 'Il piano non prevede alternative compatibili per questo pasto.') : null,
+      alt.map(a => h('button', { type: 'button', class: 'piatto', disabled: JSON.stringify(a) === ora, onclick: () => { m.giorni[g][p.id].voci[i] = a; chiudi(); registra(); } },
+        h('b', {}, a.nome), a.scambi.length ? h('span', { class: 'tenue' }, 'Scambio: ' + testoScambi(a)) : null, h('span', { class: 'tenue' }, descrivi(a)))));
+  }), h('div', { class: 'azioni' }, annulla()));
+}
+
+// ---------- Spesa ----------
+const titoloLista = l => (l.fresca ? `Freschi ${GIORNI[l.dal].toLowerCase()}${l.al > l.dal ? ' - ' + GIORNI[l.al].toLowerCase() : ''}` : 'Spesa della settimana');
+function vistaSpesa() {
+  const m = stato.menu[settimana], segni = (stato.spuntati[settimana] ||= {});
+  const riga = (l, v) => {
+    const id = l.id + '|' + v.k, si = presa(v, segni[id]);
+    return h('div', { class: 'riga' }, h('label', {}, h('input', { type: 'checkbox', checked: si, onchange: e => { if (e.target.checked) segni[id] = { ...v.q }; else delete segni[id]; registra(); } }),
+      h('span', { class: 'nome' + (si ? ' presa' : '') }, v.nome), h('span', { class: 'qta' }, v.evento ? '' : quantita(v))),
+      v.evento ? null : h('button', { type: 'button', 'aria-label': `Sposta ${v.nome} ${l.fresca ? 'nella spesa della settimana' : 'tra i freschi'}`, onclick: () => { stato.freschi[v.k] = !l.fresca; registra(); } }, l.fresca ? 'in dispensa' : 'nei freschi'));
+  };
+  const nuovo = h('input', { 'aria-label': 'Altro da comprare', placeholder: 'Altro da comprare' });
+  const giorni = spunte('Giorni in cui compri i freschi', GIORNI.map((n, i) => [String(i), n.slice(0, 3)]), stato.giorniFreschi.map(String));
+  giorni.addEventListener('change', () => { stato.giorniFreschi = lette(giorni).map(Number); registra(); });
+  const liste = m ? calcolaSpesa(stato, settimana, m) : [];
+  return [
+    m ? null : h('p', { class: 'scheda' }, 'Crea prima il menu della settimana: le liste si compilano da sole.'),
+    m && m.firma !== firma(stato, settimana) ? h('div', { class: 'avviso grave' }, 'I dati sono cambiati: rigenera il menu prima di fare la spesa.') : null,
+    liste.map(l => h('section', { class: 'scheda' }, h('h2', {}, titoloLista(l)), h('p', { class: 'tenue' }, l.fresca ? `Da comprare ${GIORNI[l.dal].toLowerCase()} ${dataBreve(aggiungiGiorni(settimana, l.dal))}` : 'Prodotti che si conservano'),
+      l.voci.length ? REPARTI.map(r => { const v = l.voci.filter(x => x.reparto === r); return v.length ? [h('h3', {}, r), v.map(x => riga(l, x))] : null; }) : h('p', {}, 'Niente da comprare.'),
+      l.voci.length ? h('div', { class: 'azioni' }, bottone('Copia la lista', () => copia(`${titoloLista(l)}\n` + (l.voci.filter(v => !presa(v, segni[l.id + '|' + v.k])).map(v => `- ${v.nome}${v.evento ? '' : ' ' + quantita(v)}`).join('\n') || 'Tutto preso')))) : null)),
+    h('section', { class: 'scheda' }, h('h2', {}, 'Altro'), stato.extra.map(x => h('div', { class: 'riga' }, h('label', {}, h('input', { type: 'checkbox', checked: x.fatto, onchange: e => { x.fatto = e.target.checked; registra(); } }), h('span', { class: 'nome' + (x.fatto ? ' presa' : '') }, x.nome)),
+      h('button', { type: 'button', 'aria-label': 'Togli ' + x.nome, onclick: () => { stato.extra = stato.extra.filter(y => y !== x); registra(); } }, 'togli'))),
+      h('form', { class: 'azioni', onsubmit: e => { e.preventDefault(); const n = nuovo.value.trim(); if (n) { stato.extra.push({ id: nuovoId(), nome: n, fatto: false }); registra(); } } }, nuovo, h('button', {}, 'Aggiungi'))),
+    h('section', { class: 'scheda' }, giorni, h('p', { class: 'tenue' }, 'Ogni spesa copre fino alla successiva. Pesce e carne freschi: rispetta le scadenze, o congela.')),
+  ];
+}
+
+// ---------- Persone e piani ----------
+function vistaPersone() {
+  return [
+    stato.persone.map(p => {
+      const piani = pianiDi(stato, p), all = [...p.allergeni.map(a => ALLERGENI[a].nome), ...p.altreAllergie];
+      return h('section', { class: 'scheda' }, h('h2', {}, p.nome),
+        h('p', {}, h('b', {}, 'Allergie: '), all.join(', ') || 'nessuna indicata'),
+        p.piace.length ? h('p', { class: 'tenue' }, 'Sì: ' + p.piace.join(', ')) : null, p.nonPiace.length ? h('p', { class: 'tenue' }, 'No: ' + p.nonPiace.join(', ')) : null,
+        piani.map(x => h('button', { type: 'button', class: 'piatto', onclick: () => finestraPiano(x) }, h('b', {}, x.nome), h('span', { class: 'tenue' }, x.menu.length ? 'Giorni: ' + (GIORNI.filter((_, g) => p.pianoPerGiorno[g] === x.id).map(g => g.slice(0, 3)).join(', ') || 'nessuno, assegnalo da Modifica') : 'Solo regole, valgono sempre'))),
+        h('div', { class: 'azioni' }, bottone('Carica un piano', () => finestraImporta(p), piani.length ? '' : 'primario'), bottone('Modifica', () => finestraPersona(p))));
+    }),
+    h('div', { class: 'azioni' }, bottone('Aggiungi una persona', () => finestraPersona(), stato.persone.length ? '' : 'primario'), stato.persone.length ? null : bottone('Prova con un esempio', esempio)),
+    h('section', { class: 'scheda' }, h('h2', {}, 'Backup'), h('p', { class: 'tenue' }, 'I dati stanno solo su questo dispositivo. Il file contiene dati sanitari: conservalo in un posto privato.'),
+      h('div', { class: 'azioni' }, bottone('Scarica backup', scaricaBackup), bottone('Ripristina', () => scegliFile(ripristina)), bottone('Cancella tutto', () => { if (confirm('Cancellare persone, piani, menu e liste da questo dispositivo?')) { stato = vuoto(); registra(); } }, 'pericolo'))),
+  ];
+}
+function finestraPersona(p) {
+  const x = p || { nome: '', allergeni: [], altreAllergie: [], piace: [], nonPiace: [], pianoPerGiorno: Array(7).fill(null) };
+  const nome = h('input', { value: x.nome, required: true, maxlength: 40 }), all = spunte('Allergie e intolleranze', Object.entries(ALLERGENI).map(([k, a]) => [k, a.nome]), x.allergeni);
+  const altre = h('input', { value: x.altreAllergie.join(', '), placeholder: 'es. kiwi, fragole' }), si = h('input', { value: x.piace.join(', '), placeholder: 'es. riso, salmone' }), no = h('input', { value: x.nonPiace.join(', '), placeholder: 'es. melanzane, legumi' });
+  const piani = p ? pianiDi(stato, p).filter(q => q.menu.length) : [];
+  const giorni = piani.length ? GIORNI.map((g, i) => h('select', { 'aria-label': 'Piano di ' + g }, h('option', { value: '' }, 'Nessun piano'), piani.map(q => h('option', { value: q.id, selected: x.pianoPerGiorno[i] === q.id }, q.nome)))) : [];
+  apri(h('form', { onsubmit: e => {
+    e.preventDefault(); if (!nome.value.trim()) return;
+    const nuovo = { ...x, id: x.id || nuovoId(), nome: nome.value.trim(), allergeni: lette(all), altreAllergie: elenco(altre.value), piace: elenco(si.value), nonPiace: elenco(no.value), pianoPerGiorno: giorni.length ? giorni.map(s => s.value || null) : x.pianoPerGiorno };
+    if (p) stato.persone[stato.persone.indexOf(p)] = nuovo; else stato.persone.push(nuovo);
+    chiudi(); registra();
+  } }, h('h2', {}, p ? 'Modifica persona' : 'Nuova persona'), campo('Nome o soprannome', nome), all, campo('Altri alimenti da escludere per allergia', altre), campo('Alimenti preferiti', si), campo('Alimenti non graditi', no),
+    h('p', { class: 'tenue' }, 'Le allergie escludono sempre. I gusti contano solo se il piano offre un\'alternativa.'),
+    giorni.length ? [h('h3', {}, 'Quale piano in quale giorno'), giorni.map((s, i) => campo(GIORNI[i], s))] : null,
+    h('div', { class: 'azioni' }, h('button', { class: 'primario' }, 'Salva'), annulla(), p ? bottone('Elimina', () => { if (confirm(`Eliminare ${p.nome} e i suoi piani?`)) { stato.persone = stato.persone.filter(q => q !== p); stato.piani = stato.piani.filter(q => q.personaId !== p.id); stato.eventi = stato.eventi.map(e => ({ ...e, persone: e.persone.filter(i => i !== p.id), via: e.persone.length === 1 && e.persone[0] === p.id })).filter(e => !e.via).map(({ via, ...e }) => e); chiudi(); registra(); } }, 'pericolo') : null)));
+}
+function finestraImporta(p, testo = '') {
+  const area = h('textarea', { value: testo, 'aria-label': 'Risposta di Claude', placeholder: 'Incolla qui la risposta' }), esito = h('div');
+  apri(h('h2', {}, 'Carica un piano per ' + p.nome),
+    h('ol', {}, h('li', {}, 'Copia la richiesta.'), h('li', {}, 'In una chat di Claude incollala e allega il PDF o la foto, dopo aver coperto nome e dati anagrafici.'), h('li', {}, 'Copia tutta la risposta e incollala qui sotto.')),
+    h('div', { class: 'azioni' }, bottone('Copia la richiesta', () => navigator.clipboard?.writeText ? navigator.clipboard.writeText(RICHIESTA).then(() => messaggio('Richiesta copiata'), () => { area.value = RICHIESTA; area.select(); messaggio('Copia il testo dal riquadro'); }) : (area.value = RICHIESTA, area.select())), bottone('Apri un file', () => scegliFile(t => { area.value = t; }))),
+    area, esito, h('div', { class: 'azioni' }, bottone('Controlla', () => {
+      const { piani, errori } = leggiRisposta(area.value);
+      if (errori.length) esito.replaceChildren(h('div', { class: 'avviso grave' }, h('b', {}, 'Non posso ancora caricarlo'), h('ul', {}, errori.slice(0, 15).map(t => h('li', {}, t)))));
+      else finestraConferma(p, piani, area.value);
+    }, 'primario'), annulla()));
+}
+const nomeAlimento = i => `${i.alimento} ${formatta(i.qta, i.unita)}${i.allergeni.length ? ' [' + i.allergeni.join(', ') + ']' : ''}`;
+function dettaglioPiano(x) {
+  return h('section', { class: 'scheda' }, h('h2', {}, x.nome),
+    x.dubbi.length ? h('div', { class: 'avviso grave' }, h('b', {}, 'Punti dubbi segnalati nella lettura'), h('ul', {}, x.dubbi.map(d => h('li', {}, d)))) : null,
+    [...GIORNI.map((g, i) => [i, g]), [null, 'Tutti i giorni']].map(([g, nome]) => { const v = x.menu.filter(m => m.giorno === g).sort((a, b) => PASTI.indexOf(a.pasto) - PASTI.indexOf(b.pasto)); return v.length ? [h('h2', {}, nome), v.map(m => [h('h3', {}, NOMI_PASTI[m.pasto] + (m.componente === 'principale' ? '' : ' - ' + m.componente) + (m.opzioni.length > 1 ? ' (una a scelta)' : '')), h('ul', {}, m.opzioni.map(o => h('li', {}, h('b', {}, o.nome + ': '), o.ingredienti.map(nomeAlimento).join(', '))))])] : null; }),
+    x.scambi.length ? [h('h2', {}, 'Scambi'), x.scambi.map(s => h('p', {}, h('b', {}, s.nome + (s.pasti.length ? ` (${s.pasti.join(', ')})` : '') + ': '), s.alimenti.map(nomeAlimento).join(' = ')))] : null,
+    x.frequenze.length ? [h('h2', {}, 'Frequenze settimanali'), h('ul', {}, x.frequenze.map(f => h('li', {}, `${f.gruppo}: ${[f.min != null && 'almeno ' + f.min, f.max != null && 'al massimo ' + f.max].filter(Boolean).join(', ')}${f.pasti.length ? ' (' + f.pasti.join(', ') + ')' : ''}`)))] : null,
+    x.note.length ? [h('h2', {}, 'Note del professionista'), h('ul', {}, x.note.map(n => h('li', {}, n)))] : null);
+}
+function finestraConferma(p, piani, testo) {
+  const ok = h('input', { type: 'checkbox' }), sposta = h('input', { type: 'checkbox', checked: true }), salvaBtn = bottone('Salva il piano', () => {
+    for (const x of piani) {
+      const id = nuovoId(); stato.piani.push({ ...x, id, personaId: p.id, spostabile: sposta.checked });
+      if (x.menu.length) p.pianoPerGiorno = p.pianoPerGiorno.map(g => g || id);
+    }
+    chiudi(); registra();
+    if (pianiDi(stato, p).filter(x => x.menu.length).length > 1) { finestraPersona(p); messaggio('Scegli quale piano usare in ogni giorno'); }
+  }, 'primario');
+  salvaBtn.disabled = true; ok.addEventListener('change', () => { salvaBtn.disabled = !ok.checked; });
+  apri(h('h2', {}, 'Confronta con l\'originale'), h('p', {}, 'La lettura automatica può sbagliare. Controlla quantità, alternative e allergeni.'), piani.map(dettaglioPiano),
+    h('div', { class: 'riga' }, h('label', {}, sposta, 'Le giornate si possono spostare nella settimana')), h('div', { class: 'riga' }, h('label', {}, ok, 'Ho confrontato tutto con il piano originale')),
+    h('div', { class: 'azioni' }, salvaBtn, bottone('Correggi il testo', () => finestraImporta(p, testo)), annulla()));
+}
+function finestraPiano(x) {
+  const p = stato.persone.find(q => q.id === x.personaId), sposta = h('input', { type: 'checkbox', checked: x.spostabile, onchange: e => { x.spostabile = e.target.checked; registra(); } });
+  apri(dettaglioPiano(x), h('div', { class: 'riga' }, h('label', {}, sposta, 'Le giornate si possono spostare nella settimana')), h('div', { class: 'azioni' }, annulla(), bottone('Elimina il piano', () => {
+    if (!confirm(`Eliminare "${x.nome}"?`)) return;
+    stato.piani = stato.piani.filter(q => q !== x); p.pianoPerGiorno = p.pianoPerGiorno.map(g => (g === x.id ? null : g)); chiudi(); registra();
+  }, 'pericolo')));
+}
+function esempio() {
+  const [a, b] = [nuovoId(), nuovoId()], [pa, pb] = [nuovoId(), nuovoId()];
+  const persona = (id, nome, piano) => ({ id, nome, allergeni: [], altreAllergie: [], piace: [], nonPiace: [], pianoPerGiorno: Array(7).fill(piano) });
+  stato.persone.push(persona(a, 'Anna (esempio)', pa), persona(b, 'Marco (esempio)', pb));
+  stato.piani.push({ ...validaPiano(PIANO_GIORNI).piano, id: pa, personaId: a, spostabile: true }, { ...validaPiano(PIANO_OPZIONI).piano, id: pb, personaId: b, spostabile: true });
+  scheda = 'menu'; crea(1);
+}
+
+// ---------- Eventi ----------
+const TIPI = { fuori: 'Si mangia fuori: il pasto esce da menu e spesa', ospiti: 'In casa con ospiti: aggiungi porzioni', nota: 'Solo promemoria' };
+function vistaEventi() {
+  const fine = aggiungiGiorni(settimana, 6), riga = e => h('button', { type: 'button', class: 'piatto', onclick: () => finestraEvento(e) }, h('b', {}, `${dataBreve(e.data)} ${e.nome}`), h('span', { class: 'tenue' }, [TIPI[e.tipo].split(':')[0], e.pasti.map(p => NOMI_PASTI[p]).join(', '), e.persone.length ? stato.persone.filter(p => e.persone.includes(p.id)).map(p => p.nome).join(', ') : 'tutti'].filter(Boolean).join(' - ')));
+  const ord = [...stato.eventi].sort((a, b) => a.data.localeCompare(b.data)), qui = ord.filter(e => e.data >= settimana && e.data <= fine), dopo = ord.filter(e => e.data > fine);
+  return [h('section', { class: 'scheda' }, h('h2', {}, 'In questa settimana'), qui.length ? qui.map(riga) : h('p', { class: 'tenue' }, 'Nessun evento.')), dopo.length ? h('section', { class: 'scheda' }, h('h2', {}, 'Più avanti'), dopo.map(riga)) : null, h('div', { class: 'azioni' }, bottone('Aggiungi un evento', () => finestraEvento(), 'primario'))];
+}
+function finestraEvento(ev) {
+  const adesso = oggi(), x = ev || { nome: '', data: adesso >= settimana && adesso <= aggiungiGiorni(settimana, 6) ? adesso : settimana, tipo: 'fuori', pasti: ['cena'], persone: [], ospiti: 2, comprare: [] };
+  const nome = h('input', { value: x.nome, required: true, placeholder: 'es. Compleanno di Luca', maxlength: 60 }), data = h('input', { type: 'date', value: x.data, required: true }), tipo = h('select', {}, Object.entries(TIPI).map(([k, t]) => h('option', { value: k, selected: k === x.tipo }, t)));
+  const pasti = spunte('Pasti interessati', PASTI.map(p => [p, NOMI_PASTI[p]]), x.pasti), chi = spunte('Chi (nessuna scelta = tutti)', stato.persone.map(p => [p.id, p.nome]), x.persone);
+  const ospiti = h('input', { type: 'number', min: 1, max: 50, value: x.ospiti || 2 }), cOspiti = campo('Quanti ospiti (stessa porzione della prima persona in elenco)', ospiti), comprare = h('input', { value: x.comprare.join(', '), placeholder: 'es. torta, candeline' });
+  const mostra = () => { cOspiti.hidden = tipo.value !== 'ospiti'; ospiti.disabled = cOspiti.hidden; }; tipo.addEventListener('change', mostra); mostra();
+  apri(h('form', { onsubmit: e => {
+    e.preventDefault(); if (!nome.value.trim() || !data.value) return;
+    if (tipo.value !== 'nota' && !lette(pasti).length) return messaggio('Scegli almeno un pasto');
+    const nuovo = { id: x.id || nuovoId(), nome: nome.value.trim(), data: data.value, tipo: tipo.value, pasti: lette(pasti), persone: lette(chi), ospiti: tipo.value === 'ospiti' ? Number(ospiti.value) : 0, comprare: elenco(comprare.value) };
+    if (ev) stato.eventi[stato.eventi.indexOf(ev)] = nuovo; else stato.eventi.push(nuovo);
+    settimana = lunediDi(nuovo.data); chiudi(); registra();
+  } }, h('h2', {}, ev ? 'Modifica evento' : 'Nuovo evento'), campo('Cosa', nome), campo('Quando', data), campo('Come cambia il menu', tipo), cOspiti, pasti, stato.persone.length ? chi : null, campo('Da aggiungere alla spesa', comprare),
+    h('div', { class: 'azioni' }, h('button', { class: 'primario' }, 'Salva'), annulla(), ev ? bottone('Elimina', () => { stato.eventi = stato.eventi.filter(e => e !== ev); chiudi(); registra(); }, 'pericolo') : null)));
+}
+
+// ---------- Backup ----------
+function scegliFile(fatto) {
+  const i = h('input', { type: 'file', accept: '.json,.txt,application/json,text/plain' });
+  i.addEventListener('change', async () => { if (i.files[0]) fatto(await i.files[0].text()); }); i.click();
+}
+function scaricaBackup() {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(stato)], { type: 'application/json' }));
+  const a = h('a', { href: url, download: `piano-alimentare-${oggi()}.json` }); a.click(); setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+function ripristina(t) {
+  let nuovo; try { nuovo = normalizza(JSON.parse(t)); } catch (e) { return messaggio('File non valido: ' + (e instanceof SyntaxError ? 'non è un backup' : e.message)); }
+  if (confirm('Sostituire tutti i dati di questo dispositivo con quelli del file?')) { stato = nuovo; registra(); messaggio('Dati ripristinati'); }
+}
+
+// ---------- Cornice ----------
+const VISTE = { menu: ['Menu', vistaMenu], spesa: ['Spesa', vistaSpesa], persone: ['Persone', vistaPersone], eventi: ['Eventi', vistaEventi] };
+function disegna() {
+  const [titolo, vista] = VISTE[scheda], y = scrollY;
+  $('titolo').textContent = titolo;
+  const sposta = n => { settimana = aggiungiGiorni(settimana, n); disegna(); };
+  $('settimana').replaceChildren(...(scheda === 'persone' ? [] : [h('button', { type: 'button', 'aria-label': 'Settimana precedente', onclick: () => sposta(-7) }, '‹'), h('span', {}, `${dataBreve(settimana)} - ${dataBreve(aggiungiGiorni(settimana, 6))}`), h('button', { type: 'button', 'aria-label': 'Settimana successiva', onclick: () => sposta(7) }, '›')]));
+  $('vista').replaceChildren(...[vista()].flat(Infinity).filter(Boolean));
+  $('schede').replaceChildren(...Object.entries(VISTE).map(([k, [t]]) => h('button', { type: 'button', 'aria-current': k === scheda ? 'page' : null, onclick: () => { scheda = k; disegna(); scrollTo(0, 0); } }, t)));
+  scrollTo(0, y);
+}
+addEventListener('storage', e => { if (eChiave(e.key) && e.newValue) { stato = carica().stato; disegna(); } });
+disegna();
+$('giorno' + GIORNI.findIndex((_, g) => aggiungiGiorni(settimana, g) === oggi()))?.scrollIntoView();
+if (errore) messaggio(errore);
+navigator.storage?.persist?.();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

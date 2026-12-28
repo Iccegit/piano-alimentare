@@ -1,0 +1,37 @@
+// Dati dell'app sul dispositivo. Nella fase 2 solo questo file parlera' con Firestore.
+import { validaPiano } from './formato.js';
+import { ALLERGENI } from './alimenti.js';
+const CHIAVE = 'piano-alimentare';
+export const nuovoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+export const vuoto = () => ({ v: 1, persone: [], piani: [], eventi: [], menu: {}, spuntati: {}, extra: [], freschi: {}, giorniFreschi: [0, 3, 6] });
+
+const ogg = x => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
+const arr = x => (Array.isArray(x) ? x : []);
+const testi = x => arr(x).filter(s => typeof s === 'string');
+
+/** Controlla e ripulisce dati salvati o di un backup; lancia un errore se non sono utilizzabili. */
+export function normalizza(d) {
+  if (ogg(d).v !== 1 || !Array.isArray(d.persone) || !Array.isArray(d.piani)) throw new Error('Il file non è un backup di questa app');
+  const s = vuoto();
+  s.persone = d.persone.filter(p => p && typeof p.id === 'string').map(p => ({ id: p.id, nome: String(p.nome || 'Senza nome'), allergeni: testi(p.allergeni).filter(a => Object.hasOwn(ALLERGENI, a)), altreAllergie: testi(p.altreAllergie), piace: testi(p.piace), nonPiace: testi(p.nonPiace), pianoPerGiorno: Array.from({ length: 7 }, (_, i) => (typeof p.pianoPerGiorno?.[i] === 'string' ? p.pianoPerGiorno[i] : null)) }));
+  const ids = new Set(s.persone.map(p => p.id));
+  for (const p of d.piani) {
+    const { piano, errori } = validaPiano({ ...p, menu: arr(p?.menu).map(m => ({ ...m, giorno: typeof m?.giorno === 'number' ? ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'][m.giorno] : null })) });
+    if (errori.length) throw new Error('Un piano nel file è danneggiato: ' + errori[0]);
+    if (typeof p.id === 'string' && ids.has(p.personaId)) s.piani.push({ ...piano, id: p.id, personaId: p.personaId, spostabile: p.spostabile !== false });
+  }
+  s.eventi = arr(d.eventi).filter(e => e && /^\d{4}-\d\d-\d\d$/.test(e.data)).map(e => ({ id: String(e.id), nome: String(e.nome || 'Evento'), data: e.data, tipo: e.tipo === 'fuori' || e.tipo === 'ospiti' ? e.tipo : 'nota', pasti: testi(e.pasti), persone: testi(e.persone), ospiti: Math.max(0, Math.floor(Number(e.ospiti)) || 0), comprare: testi(e.comprare) }));
+  for (const [k, m] of Object.entries(ogg(d.menu))) if (/^\d{4}-\d\d-\d\d$/.test(k) && arr(m?.giorni).length === 7) s.menu[k] = m;
+  s.spuntati = ogg(d.spuntati); s.freschi = ogg(d.freschi);
+  s.extra = arr(d.extra).filter(x => x && typeof x.nome === 'string').map(x => ({ id: String(x.id), nome: x.nome, fatto: x.fatto === true }));
+  if (Array.isArray(d.giorniFreschi)) s.giorniFreschi = d.giorniFreschi.filter(g => Number.isInteger(g) && g >= 0 && g < 7);
+  return s;
+}
+export function carica() {
+  const t = localStorage.getItem(CHIAVE);
+  if (!t) return { stato: vuoto() };
+  try { return { stato: normalizza(JSON.parse(t)) }; }
+  catch (e) { localStorage.setItem(CHIAVE + '-danneggiato', t); return { stato: vuoto(), errore: 'I dati salvati non erano leggibili: ne ho tenuto una copia e sono ripartito da zero.' }; }
+}
+export const salva = s => localStorage.setItem(CHIAVE, JSON.stringify(s));
+export const eChiave = k => k === CHIAVE;

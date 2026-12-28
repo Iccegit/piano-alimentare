@@ -1,1 +1,16 @@
-# piano-alimentare
+# Piano alimentare
+
+Web app per telefono. Dai piani alimentari già scritti da un professionista propone un menu settimanale comune e prepara le liste della spesa.
+
+**Non è uno strumento medico.** Non crea diete e non inventa quantità o sostituzioni: usa solo opzioni, scambi e frequenze scritti nei piani. In caso di allergia vanno sempre controllate le etichette.
+
+## Uso
+1. **Persone**: nome, allergie, preferenze. Poi "Carica un piano": copia la richiesta, incollala in una chat di Claude con il PDF o la foto (senza dati anagrafici), riporta la risposta nell'app e confrontala con l'originale.
+2. **Eventi**: cene fuori, ospiti, feste e cose da comprare.
+3. **Menu**: crea la proposta; tocca un piatto per vedere le alternative ammesse dal piano.
+4. **Spesa**: lista settimanale e liste dei freschi nei giorni scelti (di base ogni 3 giorni).
+
+I dati restano sul dispositivo. Dopo la prima apertura funziona anche senza rete.
+
+## Sviluppo
+Nessuna dipendenza e nessuna build. `npm run avvia` (http://localhost:8080), `npm test`, `npm run test:pagina` (richiede Playwright).
