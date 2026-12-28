@@ -23,6 +23,12 @@ Web app in JavaScript senza dipendenze ne' build. Interfaccia e codice in italia
 - `js/motore.js`: menu (ricerca casuale con seme, quindi ripetibile), controllo finale, cotture da unire.
 - `js/spesa.js`: liste. `js/stato.js`: salvataggio, unico file da cambiare per la sincronizzazione. `js/app.js`: interfaccia.
 
+## Interfaccia
+- Menu: un giorno alla volta, scelto dalla striscia nella testata (pallino = piatto adattato, barra rossa = da sistemare), oppure "Tutta la settimana" in forma compatta. Gli avvisi gravi sono sempre aperti; note e sostituzioni stanno in una riga richiudibile.
+- Spesa: liste richiudibili con avanzamento; si aprono da sole la prima incompleta e quella da comprare oggi.
+- Finestre: i pulsanti finali (`.fondo`, messo da `apri`) restano visibili. Nelle alternative i valori stanno in una tabellina con sotto la differenza dalla scelta attuale.
+- La CSP vieta stili in linea: solo classi in `style.css`. Comandi alti almeno 44 px (la prova nel browser lo controlla), nessuno scorrimento laterale a 360 px, tema chiaro e scuro.
+
 ## Concetti del piano
 - Voci con lo stesso giorno, pasto e componente sono alternative; componenti diversi si mangiano insieme.
 - `giorno: null` vale per tutti i giorni; una voce del giorno specifico ha la precedenza.
