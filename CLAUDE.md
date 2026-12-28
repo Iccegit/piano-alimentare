@@ -4,9 +4,11 @@ Web app in JavaScript senza dipendenze ne' build. Interfaccia e codice in italia
 
 ## Regole
 - Il repository e' PUBBLICO: mai inserire piani veri, nomi o backup (dati sanitari). Solo i piani inventati di `js/esempio.js`.
-- L'app non inventa: quantita' e sostituzioni vengono solo da opzioni e tabelle di scambio del piano. Se nessuna scelta e' compatibile il pasto resta scoperto e si rimanda al professionista. Un pasto fuori non viene compensato.
+- Si usano prima opzioni e scambi del piano. Solo per alimenti esclusi o non graditi l'app propone sostituzioni fuori dal piano (`js/sostituti.js`, `scambi[].proposta`, `altroGiorno`): scelta dell'utente, vanno mostrate come proposte tra cui scegliere, non come errori, ma sempre segnalate e con quantita' da far confermare. Un pasto fuori non viene compensato.
 - Le allergie sono un vincolo assoluto e, nel dubbio, escludono. Sono controllate due volte: nella generazione (`variantiDi`) e in `verifica`, che ricontrolla il menu a ogni visualizzazione.
-- I gusti cedono al piano: un alimento non gradito resta, con avviso, se non c'e' alternativa.
+- Un alimento non gradito pesa piu' delle frequenze del piano: si sostituisce e lo scostamento si segnala come nota.
+- Lattosio (intolleranza) e latte (allergia) sono distinti: i prodotti "senza lattosio" vanno bene solo per il primo.
+- Spesa in tre posti (`postoDi`): freschi, settimana, scorte del mese. Le spunte delle scorte (`stato.scorte`) valgono per tutte le settimane; le quantita' si arrotondano solo a schermo.
 - I dati importati passano sempre da `h()` come testo, mai da innerHTML.
 - Nei testi usare il trattino corto "-", mai quello lungo.
 

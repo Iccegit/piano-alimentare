@@ -1,6 +1,6 @@
 // Liste della spesa: una settimanale e una per ogni spesa dei freschi.
-import { chiave } from './testo.js';
-import { repartoDi, frescoDi, REPARTI } from './alimenti.js';
+import { chiave, contiene } from './testo.js';
+import { repartoDi, postoDi, REPARTI } from './alimenti.js';
 import { eventiDi, saltato, aggiungiGiorni } from './motore.js';
 import { PASTI } from './formato.js';
 
@@ -11,7 +11,23 @@ export function formatta(q, u) {
   if (u === 'ml' && q >= 1000) return num(q / 1000) + ' l';
   return `${num(q)} ${u}`.trim();
 }
-export const quantita = voce => Object.entries(voce.q).map(([u, q]) => formatta(q, u)).join(' + ') || 'q.b.';
+const SETTIMANE_MESE = 30 / 7;
+const su = (q, passo) => Math.ceil(q / passo - 1e-9) * passo;
+/** Quantita' da comprare: arrotondata per eccesso, niente grammi o mezzi pezzi impossibili da trovare. */
+export function quantita(voce, scorta = false) {
+  const parti = Object.entries(voce.q).map(([u, q]) => {
+    const pesa = u === 'g' || u === 'ml';
+    if (scorta) {
+      const m = q * SETTIMANE_MESE;
+      return u === 'pz' ? formatta(su(m, 1), u) : !pesa || m < 100 ? '1 confezione' : formatta(su(m, m < 1000 ? 50 : 100), u);
+    }
+    if (u === 'pz') return formatta(su(q, 1), u);
+    return !pesa ? formatta(q, u) : q < 20 ? `poco (${formatta(q, u)})` : formatta(su(q, 10), u);
+  });
+  return [...new Set(parti)].join(' + ') || (scorta ? '1 confezione' : 'q.b.');
+}
+/** Nomi diversi dello stesso prodotto vanno su una riga sola. */
+const prodotto = nome => (contiene(nome, 'olio') && (chiave(nome) === chiave('olio') || ['evo', 'extravergine', 'oliva'].some(x => contiene(nome, x))) ? 'olio extravergine' : nome);
 
 /** Periodi delle spese dei freschi: ognuna copre fino al giorno prima della successiva. */
 export function periodi(giorniFreschi) {
@@ -21,10 +37,10 @@ export function periodi(giorniFreschi) {
 
 export function calcolaSpesa(stato, settimana, menu) {
   const per = periodi(stato.giorniFreschi);
-  const liste = [{ id: 'settimana', dal: 0, al: 6, fresca: false, m: new Map() }, ...per.map(p => ({ id: 'freschi' + p.dal, ...p, fresca: true, m: new Map() }))];
+  const liste = [{ id: 'settimana', dal: 0, al: 6, tipo: 'settimana', m: new Map() }, { id: 'scorta', dal: 0, al: 6, tipo: 'scorta', m: new Map() }, ...per.map(p => ({ id: 'freschi' + p.dal, ...p, tipo: 'freschi', m: new Map() }))];
   const metti = (g, ing, volte) => {
-    const lista = frescoDi(ing, stato.freschi) ? liste.slice(1).find(x => g >= x.dal && g <= x.al) : liste[0];
-    const k = chiave(ing.alimento), v = lista.m.get(k) || { k, nome: ing.alimento, reparto: repartoDi(ing), q: {} };
+    const nome = prodotto(ing.alimento), k = chiave(nome), posto = postoDi({ ...ing, alimento: nome }, stato.posti);
+    const lista = liste.find(x => x.tipo === posto && g >= x.dal && g <= x.al), v = lista.m.get(k) || { k, nome, reparto: repartoDi(ing), q: {} };
     if (ing.qta != null) v.q[ing.unita] = (v.q[ing.unita] || 0) + ing.qta * volte;
     lista.m.set(k, v);
   };

@@ -1,9 +1,10 @@
 // Proposta di menu settimanale. Non inventa: sceglie solo fra opzioni e scambi scritti nei piani.
 import { chiave, contiene } from './testo.js';
 import { divieti, ingredienteVietato, nomeVietato, appartiene, cucinabile } from './alimenti.js';
+import { proposte } from './sostituti.js';
 import { GIORNI, PASTI, NOMI_PASTI } from './formato.js';
 
-const PESI = { frequenza: 100, sgradito: 40, gradito: -3, scambio: 2, insieme: -8, simile: -4, spostato: 1, ripetuto: 3, ripetutoMinore: 0.5, cucinaUnaVolta: -2 };
+const PESI = { frequenza: 100, sgradito: 150, gradito: -3, scambio: 2, versione: 8, proposta: 14, altroGiorno: 12, senza: 30, insieme: -8, simile: -4, spostato: 1, ripetuto: 3, ripetutoMinore: 0.5, cucinaUnaVolta: -2 };
 const MAX_VARIANTI = 80;
 const PRINCIPALI = new Set(['pranzo', 'cena']);
 
@@ -41,7 +42,7 @@ export function frequenzeDi(stato, persona) {
 // ---------- varianti ammesse di un'opzione ----------
 const arrotonda = (q, u) => ((u === 'g' || u === 'ml') && q >= 10 ? Math.round(q) : Math.round(q * 10) / 10);
 
-function candidati(ing, scambi, pasto, vietati) {
+function candidati(ing, scambi, pasto, vietati, persona, altri) {
   const motivo = ingredienteVietato(ing, vietati);
   const out = motivo ? [] : [{ ing, da: null }];
   if (ing.qta != null) for (const t of scambi) {
@@ -54,6 +55,15 @@ function candidati(ing, scambi, pasto, vietati) {
       out.push({ ing: { ...a, qta: arrotonda(a.qta * ing.qta / base.qta, a.unita) }, da: ing.alimento, obbligato: !!motivo });
     }
   }
+  // Escluso o non gradito: si aggiungono proposte fuori dal piano, sempre segnalate.
+  const sgradito = !motivo && gusto(ing, persona) >= PESI.sgradito - 5;
+  if (motivo || sgradito) {
+    for (const p of proposte(ing, vietati)) {
+      if (gusto(p.ing, persona) > 0 || out.some(c => chiave(c.ing.alimento) === chiave(p.ing.alimento))) continue;
+      out.push({ ing: p.ing, da: ing.alimento, proposta: true, costo: p.rango ? PESI.proposta + p.rango : PESI.versione });
+    }
+    if (altri) out.push({ ing: null, da: ing.alimento, proposta: true, costo: PESI.senza });
+  }
   return { out, motivo };
 }
 
@@ -65,21 +75,31 @@ export function variantiDi(opzioni, scambi, persona, pasto) {
     if (nv) { motivi.add(nv); continue; }
     let fascio = [{ ingredienti: [], scambi: [], costo: 0 }];
     for (const ing of o.ingredienti) {
-      const { out, motivo } = candidati(ing, scambi, pasto, vietati);
+      const { out, motivo } = candidati(ing, scambi, pasto, vietati, persona, o.ingredienti.length > 1);
       if (motivo && !out.length) motivi.add(motivo);
       fascio = fascio.flatMap(v => out.map(c => ({
-        ingredienti: [...v.ingredienti, c.ing],
-        scambi: c.da ? [...v.scambi, { da: c.da, a: c.ing.alimento }] : v.scambi,
-        costo: v.costo + (c.da && !c.obbligato ? PESI.scambio : 0) + gusto(c.ing, persona),
-      }))).sort((a, b) => a.costo - b.costo).slice(0, MAX_VARIANTI);
+        ingredienti: c.ing ? [...v.ingredienti, c.ing] : v.ingredienti,
+        scambi: c.da ? [...v.scambi, { da: c.da, a: c.ing?.alimento ?? null, ...(c.proposta ? { proposta: true } : {}) }] : v.scambi,
+        costo: v.costo + (c.costo || 0) + (c.da && !c.obbligato && !c.proposta ? PESI.scambio : 0) + (c.ing ? gusto(c.ing, persona) : 0),
+      }))).filter(v => v.ingredienti.length || v.scambi.length < o.ingredienti.length).sort((a, b) => a.costo - b.costo).slice(0, MAX_VARIANTI);
     }
     for (const v of fascio) {
+      if (!v.ingredienti.length) continue;
       // I gusti sul nome del piatto valgono solo se il piatto e' rimasto quello originale.
       const extra = v.scambi.length ? 0 : (persona.nonPiace || []).some(x => contiene(o.nome, x) && !v.ingredienti.some(i => piaciuto(i, x))) ? PESI.sgradito : 0;
       tutte.push({ nome: o.nome, ...v, costo: v.costo + extra });
     }
   }
   return { varianti: tutte.sort((a, b) => a.costo - b.costo).slice(0, MAX_VARIANTI * 2), motivi: [...motivi] };
+}
+/** Varianti di una voce del piano. Se nessuna va bene cosi' com'e', aggiunge lo stesso pasto delle altre giornate. */
+export function scelteVoce(piano, voce, scambi, persona) {
+  const r = variantiDi(voce.opzioni, scambi, persona, voce.pasto);
+  const pulita = v => v.scambi.every(s => !s.proposta) && v.costo < PESI.sgradito - 5;
+  if (r.varianti.some(pulita)) return r;
+  const altre = piano.menu.filter(m => m !== voce && m.pasto === voce.pasto && m.componente === voce.componente).flatMap(m => m.opzioni);
+  const extra = variantiDi(altre, scambi, persona, voce.pasto).varianti.filter(pulita).map(v => ({ ...v, altroGiorno: true, costo: v.costo + PESI.altroGiorno }));
+  return { ...r, varianti: [...r.varianti, ...extra].sort((a, b) => a.costo - b.costo) };
 }
 const piaciuto = (ing, parola) => chiave(parola) !== '' && appartiene(ing, parola);
 function gusto(ing, p) {
@@ -120,7 +140,7 @@ export function generaMenu(stato, settimana, seme = 1) {
       const scambi = scambiPer(stato, persona, piano);
       return { piano, modello, voci: vociGiornata(piano, modello).map(v => {
         if (!memo.has(v)) {
-          const r = variantiDi(v.opzioni, scambi, persona, v.pasto);
+          const r = scelteVoce(piano, v, scambi, persona);
           for (const x of r.varianti) {
             x.id = num('v' + x.ingredienti.map(i => chiave(i.alimento)).sort().join('+'));
             x.insieme = [...new Set(x.ingredienti.map(i => num('a' + chiave(i.alimento))))];
@@ -244,13 +264,13 @@ export function generaMenu(stato, settimana, seme = 1) {
   }))) };
 }
 export const voceMenu = (v, x) => (x
-  ? { pasto: v.pasto, componente: v.componente, nome: x.nome, ingredienti: x.ingredienti, scambi: x.scambi }
+  ? { pasto: v.pasto, componente: v.componente, nome: x.nome, ingredienti: x.ingredienti, scambi: x.scambi, ...(x.altroGiorno ? { altroGiorno: true } : {}) }
   : { pasto: v.pasto, componente: v.componente, scoperto: true, motivi: v.motivi, ingredienti: [], scambi: [] });
 
 /** Impronta dei dati usati: se cambia, il menu salvato non e' piu' aggiornato. */
 export function firma(stato, settimana) {
   const fine = aggiungiGiorni(settimana, 6);
-  const s = JSON.stringify([stato.persone, stato.piani, stato.eventi.filter(e => e.tipo === 'fuori' && e.data >= settimana && e.data <= fine)]);
+  const s = JSON.stringify([2, stato.persone, stato.piani, stato.eventi.filter(e => e.tipo === 'fuori' && e.data >= settimana && e.data <= fine)]);
   let h = 5381; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 33) ^ s.charCodeAt(i)) >>> 0;
   return h.toString(36);
 }
@@ -261,7 +281,7 @@ export function alternative(stato, menu, g, personaId, indice) {
   const piano = stato.piani.find(p => p.id === giornata?.pianoId), voce = giornata?.voci[indice];
   if (!persona || !piano || !voce) return [];
   const v = vociGiornata(piano, giornata.modello).find(x => x.pasto === voce.pasto && x.componente === voce.componente);
-  return v ? variantiDi(v.opzioni, scambiPer(stato, persona, piano), persona, v.pasto).varianti.map(x => voceMenu(v, x)) : [];
+  return v ? scelteVoce(piano, v, scambiPer(stato, persona, piano), persona).varianti.map(x => voceMenu(v, x)) : [];
 }
 
 // ---------- controllo finale, indipendente dalla ricerca ----------
@@ -269,6 +289,9 @@ export function verifica(stato, settimana, menu) {
   const avvisi = [], grave = t => avvisi.push({ grave: true, testo: t }), nota = t => avvisi.push({ grave: false, testo: t });
   for (const persona of stato.persone) {
     const vietati = divieti(persona), { frequenze, contrasti } = frequenzeDi(stato, persona), senza = [], sgraditi = new Set();
+    let cambi = 0;
+    const previsti = inUso(stato, persona).flatMap(p => [...p.menu.flatMap(m => m.opzioni.flatMap(o => o.ingredienti)), ...p.scambi.flatMap(x => x.alimenti)]);
+    const esclusoNelGruppo = gruppo => previsti.some(i => appartiene(i, gruppo) && (ingredienteVietato(i, vietati) || (persona.nonPiace || []).some(x => piaciuto(i, x))));
     for (const c of contrasti) grave(`${persona.nome}: i piani si contraddicono sulla frequenza di "${c}". Chiedi al professionista.`);
     const conta = frequenze.map(() => 0);
     for (let g = 0; g < 7; g++) {
@@ -278,7 +301,8 @@ export function verifica(stato, settimana, menu) {
       for (const v of giornata.voci) {
         if (saltato(stato, settimana, g, v.pasto, persona.id)) continue;
         const dove = `${persona.nome}, ${GIORNI[g].toLowerCase()} ${NOMI_PASTI[v.pasto].toLowerCase()}`;
-        if (v.scoperto) { grave(`${dove}: nessuna scelta del piano è compatibile (${v.motivi.join(', ')}). La sostituzione va chiesta al professionista.`); continue; }
+        if (v.scoperto) { nota(`${dove}: da scegliere. Il piano prevede solo piatti con ${v.motivi.join(', ')} e non ho trovato un'alternativa sicura.`); cambi++; continue; }
+        if (fuoriPiano(v)) cambi++;
         const male = v.ingredienti.map(i => ingredienteVietato(i, vietati)).find(Boolean) || (v.scambi.length ? null : nomeVietato(v, vietati));
         if (male) grave(`${dove}: "${v.nome}" contiene ${male}. Rigenera il menu.`);
         for (const i of v.ingredienti) if ((persona.nonPiace || []).some(x => piaciuto(i, x))) sgraditi.add(i.alimento);
@@ -288,13 +312,18 @@ export function verifica(stato, settimana, menu) {
     }
     if (senza.length) nota(`${persona.nome}: il piano non prevede nulla per ${senza.join(', ')}.`);
     frequenze.forEach((f, i) => {
-      if (f.min != null && conta[i] < f.min) grave(`${persona.nome}: ${f.gruppo} ${conta[i]} volte, il piano ne chiede almeno ${f.min}.`);
-      if (f.max != null && conta[i] > f.max) grave(`${persona.nome}: ${f.gruppo} ${conta[i]} volte, il piano ne ammette al massimo ${f.max}.`);
+      // Se ci sono sostituzioni, lo scostamento e' una conseguenza attesa e non un errore.
+      const attesa = cambi || esclusoNelGruppo(f.gruppo), dillo = attesa ? nota : grave, perche = attesa ? ' Dipende dagli alimenti esclusi o sostituiti.' : '';
+      if (f.min != null && conta[i] < f.min) dillo(`${persona.nome}: ${f.gruppo} ${conta[i]} volte, il piano ne chiede almeno ${f.min}.${perche}`);
+      if (f.max != null && conta[i] > f.max) dillo(`${persona.nome}: ${f.gruppo} ${conta[i]} volte, il piano ne ammette al massimo ${f.max}.${perche}`);
     });
-    if (sgraditi.size) nota(`${persona.nome}: restano alimenti non graditi (${[...sgraditi].join(', ')}) perché il piano non offre alternative adatte.`);
+    if (sgraditi.size) nota(`${persona.nome}: ci sono ancora alimenti non graditi (${[...sgraditi].join(', ')}). Tocca il piatto per cambiarli.`);
   }
   return avvisi;
 }
+
+/** Vero se la voce contiene una sostituzione che il piano non prevede per quel pasto. */
+export const fuoriPiano = v => !!v.altroGiorno || v.scambi.some(s => s.proposta);
 
 /** Cotture da unire: stesso alimento a cena e al pranzo del giorno dopo. */
 export function cottureUnite(stato, settimana, menu) {

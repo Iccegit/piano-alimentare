@@ -1,9 +1,9 @@
 // Dati dell'app sul dispositivo. Nella fase 2 solo questo file parlera' con Firestore.
 import { validaPiano } from './formato.js';
-import { ALLERGENI } from './alimenti.js';
+import { ALLERGENI, POSTI } from './alimenti.js';
 const CHIAVE = 'piano-alimentare';
 export const nuovoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-export const vuoto = () => ({ v: 1, persone: [], piani: [], eventi: [], menu: {}, spuntati: {}, extra: [], freschi: {}, giorniFreschi: [0, 3, 6] });
+export const vuoto = () => ({ v: 1, persone: [], piani: [], eventi: [], menu: {}, spuntati: {}, extra: [], posti: {}, scorte: {}, giorniFreschi: [0, 3, 6] });
 
 const ogg = x => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
 const arr = x => (Array.isArray(x) ? x : []);
@@ -22,7 +22,11 @@ export function normalizza(d) {
   }
   s.eventi = arr(d.eventi).filter(e => e && /^\d{4}-\d\d-\d\d$/.test(e.data)).map(e => ({ id: String(e.id), nome: String(e.nome || 'Evento'), data: e.data, tipo: e.tipo === 'fuori' || e.tipo === 'ospiti' ? e.tipo : 'nota', pasti: testi(e.pasti), persone: testi(e.persone), ospiti: Math.max(0, Math.floor(Number(e.ospiti)) || 0), comprare: testi(e.comprare) }));
   for (const [k, m] of Object.entries(ogg(d.menu))) if (/^\d{4}-\d\d-\d\d$/.test(k) && arr(m?.giorni).length === 7) s.menu[k] = m;
-  s.spuntati = ogg(d.spuntati); s.freschi = ogg(d.freschi);
+  s.spuntati = ogg(d.spuntati); 
+  // Fino alla prima versione c'era solo la scelta fresco si'/no.
+  for (const [k, v] of Object.entries(ogg(d.freschi))) s.posti[k] = v ? 'freschi' : 'settimana';
+  for (const [k, v] of Object.entries(ogg(d.posti))) if (Object.hasOwn(POSTI, v)) s.posti[k] = v;
+  for (const [k, v] of Object.entries(ogg(d.scorte))) if (v === true) s.scorte[k] = true;
   s.extra = arr(d.extra).filter(x => x && typeof x.nome === 'string').map(x => ({ id: String(x.id), nome: x.nome, fatto: x.fatto === true }));
   if (Array.isArray(d.giorniFreschi)) s.giorniFreschi = d.giorniFreschi.filter(g => Number.isInteger(g) && g >= 0 && g < 7);
   return s;

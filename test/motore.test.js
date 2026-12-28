@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { validaPiano, leggiRisposta, RICHIESTA, PASTI } from '../js/formato.js';
-import { generaMenu, verifica, lunediDi, frequenzeDi, alternative, cottureUnite, variantiDi, firma } from '../js/motore.js';
-import { calcolaSpesa, periodi, formatta, presa } from '../js/spesa.js';
+import { generaMenu, verifica, lunediDi, frequenzeDi, alternative, cottureUnite, variantiDi, fuoriPiano, firma } from '../js/motore.js';
+import { calcolaSpesa, periodi, quantita, formatta, presa } from '../js/spesa.js';
 import { divieti, ingredienteVietato, nomeVietato, repartoDi } from '../js/alimenti.js';
 import { chiave } from '../js/testo.js';
 import { normalizza, vuoto } from '../js/stato.js';
@@ -67,14 +67,17 @@ test('quantita\': solo quelle del piano o degli scambi', () => {
   const p = s.piani[0], r = variantiDi([{ nome: 'x', ingredienti: [ing('pasta', { qta: 120 })] }], p.scambi, persona('y', null), 'cena');
   assert.equal(r.varianti.find(v => v.ingredienti[0].alimento === 'patata').ingredienti[0].qta, 450);
 });
-test('allergia: usa gli scambi, altrimenti lascia scoperto e avvisa', () => {
+test('allergia: usa gli scambi, altrimenti propone, senza errori', () => {
   const s = base({ allergeni: ['glutine'] }), d = divieti(s.persone[0]), m = generaMenu(s, S, 1);
   for (const v of tutti(m, 'Anna')) for (const i of v.ingredienti) assert.equal(ingredienteVietato(i, d), null, i.alimento);
   assert.ok(tutti(m, 'Anna').some(v => v.scambi.some(c => c.da === 'pane')));
   assert.equal(tutti(m, 'Anna').filter(v => v.scoperto).length, 0);
   const p = base({ allergeni: ['pesce'] }), mp = generaMenu(p, S, 1);
-  assert.equal(tutti(mp, 'Anna').filter(v => v.scoperto).length, 3);
-  assert.ok(gravi(p, mp).some(t => /professionista/.test(t)));
+  const dp = divieti(p.persone[0]);
+  assert.equal(tutti(mp, 'Anna').filter(v => v.scoperto).length, 0);
+  assert.ok(tutti(mp, 'Anna').filter(fuoriPiano).length >= 1);
+  for (const v of tutti(mp, 'Anna')) for (const i of v.ingredienti) assert.equal(ingredienteVietato(i, dp), null, i.alimento);
+  assert.deepEqual(gravi(p, mp), []);
 });
 test('allergia aggiunta dopo: il controllo la segnala sul menu vecchio', () => {
   const s = base(), m = generaMenu(s, S, 1); s.persone[0].allergeni = ['glutine'];
@@ -83,7 +86,8 @@ test('allergia aggiunta dopo: il controllo la segnala sul menu vecchio', () => {
 test('non gradito: evitato se c\'e\' alternativa, altrimenti segnalato', () => {
   const s = base({ nonPiace: ['uova'] }, { nonPiace: ['uova', 'manzo'] }), m = generaMenu(s, S, 1);
   assert.ok(!tutti(m, 'Marco').some(v => /Frittata|Manzo/.test(v.nome)));
-  assert.ok(verifica(s, S, m).some(a => !a.grave && /Anna.*uovo/.test(a.testo)));
+  assert.ok(!tutti(m, 'Anna').some(v => v.ingredienti.some(i => i.alimento === 'uovo')));
+  assert.deepEqual(gravi(s, m), []);
 });
 test('evento fuori: niente pasto, niente spesa, frequenze ricalcolate', () => {
   const s = base(); s.eventi = [{ id: 'e', nome: 'Pizza', data: '2027-01-09', tipo: 'fuori', pasti: ['cena'], persone: [], ospiti: 0, comprare: [] }];
@@ -97,15 +101,15 @@ test('ospiti: porzioni in piu\' una volta sola, e cose da comprare', () => {
   const d = { menu: [{ pasto: 'cena', opzioni: [{ nome: 'Riso', ingredienti: [ing('riso')] }] }] };
   s.piani = [piano('p', 'A', d), piano('q', 'B', d)];
   s.eventi = [{ id: 'e', nome: 'Compleanno', data: S, tipo: 'ospiti', pasti: ['cena'], persone: [], ospiti: 3, comprare: ['torta'] }];
-  const l = calcolaSpesa(s, S, generaMenu(s, S, 1))[0];
-  assert.equal(l.voci.find(v => v.nome === 'riso').q.g, 1700); assert.ok(l.voci.some(v => v.nome === 'torta (Compleanno)'));
+  const l = calcolaSpesa(s, S, generaMenu(s, S, 1));
+  assert.equal(l[1].voci.find(v => v.nome === 'riso').q.g, 1700); assert.ok(l[0].voci.some(v => v.nome === 'torta (Compleanno)'));
 });
 test('spesa: i totali coincidono con il menu, freschi divisi per periodo', () => {
   const s = base(), m = generaMenu(s, S, 1), liste = calcolaSpesa(s, S, m), tot = {}, att = {};
-  for (const g of m.giorni) for (const id of ['Anna', 'Marco']) for (const v of g[id].voci) for (const i of v.ingredienti) att[chiave(i.alimento) + i.unita] = (att[chiave(i.alimento) + i.unita] || 0) + i.qta;
+  for (const g of m.giorni) for (const id of ['Anna', 'Marco']) for (const v of g[id].voci) for (const i of v.ingredienti) { const k = chiave(i.alimento.replace(/^olio.*/, 'olio extravergine')) + i.unita; att[k] = (att[k] || 0) + i.qta; }
   for (const l of liste) for (const v of l.voci) for (const [u, q] of Object.entries(v.q)) tot[v.k + u] = (tot[v.k + u] || 0) + q;
   assert.deepEqual(Object.entries(tot).sort(), Object.entries(att).sort());
-  assert.deepEqual(liste.map(l => [l.dal, l.al]), [[0, 6], [0, 2], [3, 5], [6, 6]]);
+  assert.deepEqual(liste.map(l => [l.dal, l.al]), [[0, 6], [0, 6], [0, 2], [3, 5], [6, 6]]);
   assert.ok(!liste[0].voci.some(v => /merluzzo|insalata/.test(v.nome)));
   assert.deepEqual(periodi([]), [{ dal: 0, al: 6 }]);
 });
@@ -135,6 +139,30 @@ test('alternative e cotture unite', () => {
   const s = base(), m = generaMenu(s, S, 1), i = m.giorni[0].Marco.voci.findIndex(v => v.pasto === 'cena');
   assert.ok(alternative(s, m, 0, 'Marco', i).length >= 5); assert.ok(Array.isArray(cottureUnite(s, S, m)));
 });
+test('proposte per ogni allergene e per i gusti: mai vietate, mai pasti vuoti negli esempi', () => {
+  for (const cod of ['glutine', 'latte', 'lattosio', 'uova', 'pesce', 'guscio', 'soia', 'solfiti']) {
+    const s = base({ allergeni: [cod] }, { allergeni: [cod] }), m = generaMenu(s, S, 1), d = divieti(s.persone[0]);
+    for (const id of ['Anna', 'Marco']) for (const v of tutti(m, id)) { assert.ok(!v.scoperto, cod + ' ' + id + ' ' + v.pasto); for (const i of v.ingredienti) assert.equal(ingredienteVietato(i, d), null, cod + ' ' + i.alimento); }
+    assert.deepEqual(gravi(s, m), [], cod);
+  }
+  const s = base({ nonPiace: ['pesce', 'zucchine'] }), m = generaMenu(s, S, 1);
+  assert.ok(!tutti(m, 'Anna').some(v => v.ingredienti.some(i => /merluzzo|salmone|orata|zucchin/.test(i.alimento)))); assert.deepEqual(gravi(s, m), []);
+  const i = m.giorni[0].Anna.voci.findIndex(v => v.pasto === 'cena'); assert.ok(alternative(s, m, 0, 'Anna', i).length >= 3);
+});
+test('lattosio: il senza lattosio va bene, per l\'allergia al latte no', () => {
+  const y = ing('yogurt', { allergeni: ['latte'] }), nomi = p => variantiDi([{ nome: 'Yogurt', ingredienti: [y] }], [], persona('x', null, p), 'colazione').varianti.map(v => v.ingredienti[0].alimento);
+  assert.ok(nomi({ allergeni: ['lattosio'] }).includes('yogurt senza lattosio')); assert.ok(!nomi({ allergeni: ['latte'] }).includes('yogurt senza lattosio')); assert.ok(nomi({ allergeni: ['latte'] }).includes('yogurt di soia'));
+  assert.ok(vieta('ricotta', { altreAllergie: ['lattosio'] })); assert.equal(vieta('parmigiano', { altreAllergie: ['lattosio'] }), null);
+  assert.ok(ingredienteVietato(ing('barretta', { allergeni: ['lattosio'] }), divieti(persona('x', null, { allergeni: ['latte'] }))));
+});
+test('scorte: quantita\' mensili comprabili, olio su una riga sola', () => {
+  const o = (alimento, qta, unita = 'g') => ({ alimento, qta, unita });
+  const d = { menu: [{ pasto: 'cena', opzioni: [{ nome: 'x', ingredienti: [o('olio evo', 10), o('olio', 5), o('origano', 1), o('sale', null), o('pasta', 80), o('miele', 1, 'cucchiaino'), o('carota', 33), o('cipolla', 0.25, 'pz')] }] }] };
+  const s = { ...vuoto(), persone: [persona('A', 'p')], piani: [piano('p', 'A', d)] }, l = calcolaSpesa(s, S, generaMenu(s, S, 1)), q = Object.fromEntries(l[1].voci.map(v => [v.nome, quantita(v, true)]));
+  assert.deepEqual(q, { 'olio extravergine': '450 g', origano: '1 confezione', sale: '1 confezione', pasta: '2,4 kg', miele: '1 confezione' });
+  assert.equal(quantita(l[2].voci.find(v => v.nome === 'carota')), '100 g'); assert.equal(quantita(l[0].voci.find(v => v.nome === 'cipolla')), '2 pz');
+});
+test('dati della prima versione ancora leggibili', () => { const { posti, scorte, ...v } = vuoto(); assert.deepEqual(normalizza({ ...v, freschi: { ris: true } }).posti, { ris: 'freschi' }); });
 test('date e backup', () => {
   assert.equal(lunediDi('2027-01-10'), S); assert.equal(lunediDi(S), S);
   const s = base(); s.menu[S] = generaMenu(s, S, 1);

@@ -38,7 +38,8 @@ const PORTA = 8137, URL_ = `http://localhost:${PORTA}/`, FOTO = process.env.FOTO
     await passo('spesa: spunta conservata, sposta tra i freschi, aggiunta a mano', async () => {
       await scheda('Spesa'); await p.getByText('torta (Pizza)').waitFor(); await p.getByLabel(/^riso/).check(); await p.getByLabel('Altro da comprare').fill('detersivo'); await btn('Aggiungi').click(); await foto('spesa');
       await p.reload(); await scheda('Spesa'); assert.ok(await p.getByLabel(/^riso/).isChecked()); await p.getByText('detersivo').waitFor();
-      await p.getByRole('button', { name: 'Sposta riso tra i freschi' }).click(); assert.ok(await p.getByRole('button', { name: 'Sposta riso nella spesa della settimana' }).count() >= 1);
+      await p.locator('#settimana').getByLabel('Settimana successiva').click(); await scheda('Menu'); await btn('Crea il menu').click(); await scheda('Spesa'); assert.ok(await p.getByLabel(/^riso/).isChecked(), 'scorta non ricordata'); await p.locator('#settimana').getByLabel('Settimana precedente').click();
+      await p.getByLabel("Sposta riso in un'altra spesa").click(); await btn('Freschi').click(); assert.equal(await p.getByRole('heading', { name: 'Scorte del mese' }).locator('..').getByText('riso', { exact: true }).count(), 0);
       await btn('Copia la lista').first().click(); assert.match(await p.evaluate(() => navigator.clipboard.readText()), /^Spesa della settimana\n- /);
     });
     await passo('backup e ripristino', async () => {
@@ -51,6 +52,8 @@ const PORTA = 8137, URL_ = `http://localhost:${PORTA}/`, FOTO = process.env.FOTO
     });
     await passo('esempio per due persone', async () => {
       await scheda('Persone'); await btn('Cancella tutto').click(); await btn('Prova con un esempio').click(); await p.getByText('Marco (esempio):').first().waitFor(); assert.equal(await p.getByText('Da sistemare').count(), 0); await foto('esempio');
+      await scheda('Persone'); await btn('Modifica').first().click(); await p.getByLabel('Pesce', { exact: true }).check(); await btn('Salva').click(); await scheda('Menu'); await btn('Rigenera').click(); await p.getByText('Sostituzioni proposte', { exact: true }).waitFor(); assert.equal(await p.getByText('Da sistemare').count(), 0); await foto('proposte');
+      await p.locator('.piatto', { has: p.locator('.proposta') }).first().click(); assert.ok(await p.locator('dialog .piatto:not([disabled])').count() >= 2); await foto('scelte'); await btn('Chiudi').click(); await scheda('Spesa'); await p.evaluate(() => scrollTo(0, [...document.querySelectorAll('h2')].find(x => /Scorte/.test(x.textContent)).offsetTop - 20)); await foto('scorte');
     });
     assert.deepEqual(errori, []); console.log('Tutto superato');
   } catch (e) { console.error('FALLITO', e, errori); process.exitCode = 1; } finally { srv.kill(); await b.close(); }

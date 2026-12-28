@@ -1,7 +1,7 @@
 import { carica, salva, vuoto, normalizza, nuovoId, eChiave } from './stato.js';
 import { leggiRisposta, validaPiano, RICHIESTA, GIORNI, PASTI, NOMI_PASTI } from './formato.js';
-import { ALLERGENI, REPARTI } from './alimenti.js';
-import { generaMenu, verifica, firma, alternative, cottureUnite, lunediDi, aggiungiGiorni, saltato, eventiDi, pianiDi } from './motore.js';
+import { ALLERGENI, REPARTI, POSTI } from './alimenti.js';
+import { generaMenu, verifica, firma, alternative, cottureUnite, lunediDi, aggiungiGiorni, saltato, fuoriPiano, pianiDi } from './motore.js';
 import { calcolaSpesa, formatta, quantita, presa } from './spesa.js';
 import { PIANO_GIORNI, PIANO_OPZIONI } from './esempio.js';
 
@@ -57,7 +57,14 @@ function crea(seme) {
   registra();
 }
 const descrivi = v => v.ingredienti.map(i => `${i.alimento} ${formatta(i.qta, i.unita)}`).join(', ');
-const testoScambi = v => v.scambi.map(s => `${s.a} al posto di ${s.da}`).join(', ');
+const testoScambi = v => v.scambi.map(s => (s.a ? `${s.a} al posto di ${s.da}` : `senza ${s.da}`)).join(', ');
+/** Con una sostituzione il nome originale ingannerebbe ("Merluzzo con insalata" senza merluzzo). */
+const titolo = v => {
+  if (!v.scambi.length) return v.nome;
+  const t = v.ingredienti.map(i => i.alimento).filter(n => !/^(olio|sale)\b/i.test(n)).join(', ') || v.nome;
+  return t[0].toUpperCase() + t.slice(1);
+};
+const etichetta = v => (fuoriPiano(v) ? h('span', { class: 'proposta' }, v.altroGiorno ? 'Proposta: piatto di un\'altra giornata del piano' + (v.scambi.length ? ', con ' + testoScambi(v) : '') : 'Proposta: ' + testoScambi(v)) : v.scambi.length ? h('span', { class: 'tenue' }, 'Scambio previsto dal piano: ' + testoScambi(v)) : null);
 
 function vistaMenu() {
   if (!stato.piani.length) return h('section', { class: 'scheda' }, h('h2', {}, 'Per iniziare'),
@@ -67,10 +74,12 @@ function vistaMenu() {
   if (!m) return h('section', { class: 'scheda' }, h('p', {}, 'Nessun menu per questa settimana.'), h('p', { class: 'tenue' }, 'Prima di crearlo, inserisci cene fuori e feste nella sezione Eventi.'), h('div', { class: 'azioni' }, bottone('Crea il menu', () => crea(1), 'primario')));
   const avvisi = verifica(stato, settimana, m), cotture = cottureUnite(stato, settimana, m);
   const riquadro = (classe, titolo, righe) => righe.length ? h('div', { class: 'avviso ' + classe }, h('b', {}, titolo), h('ul', {}, righe.map(r => h('li', {}, r)))) : null;
+  const proposte = stato.persone.map(p => [p.nome, m.giorni.reduce((n, d, g) => n + (d[p.id]?.voci || []).filter(v => fuoriPiano(v) && !saltato(stato, settimana, g, v.pasto, p.id)).length, 0)]).filter(x => x[1]);
   return [
     m.firma !== firma(stato, settimana) && h('div', { class: 'avviso grave' }, h('b', {}, 'Menu non aggiornato. '), 'Persone, piani o eventi sono cambiati dopo la creazione.', h('div', { class: 'azioni' }, bottone('Rigenera', () => crea(m.seme), 'primario'))),
     riquadro('grave', 'Da sistemare', avvisi.filter(a => a.grave).map(a => a.testo)),
     riquadro('', 'Da sapere', avvisi.filter(a => !a.grave).map(a => a.testo)),
+    proposte.length ? h('div', { class: 'avviso scelta' }, h('b', {}, 'Sostituzioni proposte'), h('ul', {}, proposte.map(([n, q]) => h('li', {}, `${n}: ${q === 1 ? '1 piatto adattato' : q + ' piatti adattati'} ad allergie e gusti`))), 'Tocca un piatto per scegliere un\'altra alternativa. Le quantità sostituite sono stimate: falle confermare da chi ha scritto il piano.') : null,
     GIORNI.map((nome, g) => {
       const data = aggiungiGiorni(settimana, g);
       return h('section', { class: 'scheda' + (data === oggi() ? ' oggi' : ''), id: 'giorno' + g }, h('h2', {}, `${nome} ${dataBreve(data)}`),
@@ -98,29 +107,31 @@ function vistaPasto(m, g, pasto) {
   if (!piatti.size && !fuori.length) return null;
   return [h('h3', {}, NOMI_PASTI[pasto]), fuori.length ? h('p', { class: 'tenue' }, 'Fuori: ' + fuori.join(', ')) : null,
     [...piatti.values()].map(({ v, chi }) => h('button', { type: 'button', class: 'piatto', onclick: () => finestraPiatto(m, g, chi) },
-      v.scoperto ? h('b', { class: 'scoperto' }, 'Nessuna scelta compatibile') : h('b', {}, v.nome),
-      v.scambi.length ? h('span', { class: 'tenue' }, 'Scambio: ' + testoScambi(v)) : null,
-      chi.map(c => h('span', { class: 'tenue' }, `${c.p.nome}: ${c.v.scoperto ? 'non può mangiare ' + c.v.motivi.join(', ') : descrivi(c.v)}`))))];
+      h('b', {}, v.scoperto ? 'Da scegliere' : titolo(v)), etichetta(v),
+      chi.map(c => h('span', { class: 'tenue' }, `${c.p.nome}: ${c.v.scoperto ? 'il piano prevede solo piatti con ' + c.v.motivi.join(', ') : descrivi(c.v)}`))))];
 }
 function finestraPiatto(m, g, chi) {
   if (m.firma !== firma(stato, settimana)) return messaggio('Prima rigenera il menu: i dati sono cambiati');
   apri(h('h2', {}, `Cambia: ${GIORNI[g].toLowerCase()}, ${NOMI_PASTI[chi[0].v.pasto].toLowerCase()}`), chi.map(({ p, i, v }) => {
-    const alt = alternative(stato, m, g, p.id, i), ora = JSON.stringify(v);
+    const ora = JSON.stringify(v), visti = new Set([ora]);
+    const alt = [v, ...alternative(stato, m, g, p.id, i).filter(a => { const k = JSON.stringify(a); return !visti.has(k) && visti.add(k); })].filter(a => !a.scoperto);
+    const riga = a => h('button', { type: 'button', class: 'piatto', disabled: a === v, onclick: () => { m.giorni[g][p.id].voci[i] = a; chiudi(); registra(); } },
+      h('b', {}, titolo(a) + (a === v ? ' (scelta attuale)' : '')), etichetta(a), h('span', { class: 'tenue' }, descrivi(a)));
     return h('section', { class: 'scheda' }, h('h2', {}, p.nome), alt.length < 2 ? h('p', { class: 'tenue' }, 'Il piano non prevede alternative compatibili per questo pasto.') : null,
-      alt.map(a => h('button', { type: 'button', class: 'piatto', disabled: JSON.stringify(a) === ora, onclick: () => { m.giorni[g][p.id].voci[i] = a; chiudi(); registra(); } },
-        h('b', {}, a.nome), a.scambi.length ? h('span', { class: 'tenue' }, 'Scambio: ' + testoScambi(a)) : null, h('span', { class: 'tenue' }, descrivi(a)))));
+      alt.slice(0, 10).map(riga), alt.length > 10 ? h('details', {}, h('summary', {}, `Altre ${alt.length - 10} scelte`), alt.slice(10).map(riga)) : null);
   }), h('div', { class: 'azioni' }, annulla()));
 }
 
 // ---------- Spesa ----------
-const titoloLista = l => (l.fresca ? `Freschi ${GIORNI[l.dal].toLowerCase()}${l.al > l.dal ? ' - ' + GIORNI[l.al].toLowerCase() : ''}` : 'Spesa della settimana');
+const titoloLista = l => (l.tipo === 'scorta' ? 'Scorte del mese' : l.tipo === 'freschi' ? `Freschi ${GIORNI[l.dal].toLowerCase()}${l.al > l.dal ? ' - ' + GIORNI[l.al].toLowerCase() : ''}` : 'Spesa della settimana');
 function vistaSpesa() {
   const m = stato.menu[settimana], segni = (stato.spuntati[settimana] ||= {});
+  const giaPresa = (l, v) => (l.tipo === 'scorta' ? stato.scorte[v.k] === true : presa(v, segni[l.id + '|' + v.k]));
   const riga = (l, v) => {
-    const id = l.id + '|' + v.k, si = presa(v, segni[id]);
-    return h('div', { class: 'riga' }, h('label', {}, h('input', { type: 'checkbox', checked: si, onchange: e => { if (e.target.checked) segni[id] = { ...v.q }; else delete segni[id]; registra(); } }),
-      h('span', { class: 'nome' + (si ? ' presa' : '') }, v.nome), h('span', { class: 'qta' }, v.evento ? '' : quantita(v))),
-      v.evento ? null : h('button', { type: 'button', 'aria-label': `Sposta ${v.nome} ${l.fresca ? 'nella spesa della settimana' : 'tra i freschi'}`, onclick: () => { stato.freschi[v.k] = !l.fresca; registra(); } }, l.fresca ? 'in dispensa' : 'nei freschi'));
+    const scorta = l.tipo === 'scorta', id = l.id + '|' + v.k, si = giaPresa(l, v);
+    return h('div', { class: 'riga' }, h('label', {}, h('input', { type: 'checkbox', checked: si, onchange: e => { const s = scorta ? stato.scorte : segni; if (e.target.checked) s[scorta ? v.k : id] = scorta ? true : { ...v.q }; else delete s[scorta ? v.k : id]; registra(); } }),
+      h('span', { class: 'nome' + (si ? ' presa' : '') }, v.nome), h('span', { class: 'qta' }, v.evento ? '' : quantita(v, scorta))),
+      v.evento ? null : h('button', { type: 'button', 'aria-label': `Sposta ${v.nome} in un'altra spesa`, onclick: () => finestraSposta(l, v) }, 'sposta'));
   };
   const nuovo = h('input', { 'aria-label': 'Altro da comprare', placeholder: 'Altro da comprare' });
   const giorni = spunte('Giorni in cui compri i freschi', GIORNI.map((n, i) => [String(i), n.slice(0, 3)]), stato.giorniFreschi.map(String));
@@ -129,14 +140,18 @@ function vistaSpesa() {
   return [
     m ? null : h('p', { class: 'scheda' }, 'Crea prima il menu della settimana: le liste si compilano da sole.'),
     m && m.firma !== firma(stato, settimana) ? h('div', { class: 'avviso grave' }, 'I dati sono cambiati: rigenera il menu prima di fare la spesa.') : null,
-    liste.map(l => h('section', { class: 'scheda' }, h('h2', {}, titoloLista(l)), h('p', { class: 'tenue' }, l.fresca ? `Da comprare ${GIORNI[l.dal].toLowerCase()} ${dataBreve(aggiungiGiorni(settimana, l.dal))}` : 'Prodotti che si conservano'),
+    liste.map(l => h('section', { class: 'scheda' }, h('h2', {}, titoloLista(l)), h('p', { class: 'tenue' }, l.tipo === 'freschi' ? `Da comprare ${GIORNI[l.dal].toLowerCase()} ${dataBreve(aggiungiGiorni(settimana, l.dal))}` : l.tipo === 'scorta' ? 'Prodotti a lunga conservazione, da comprare una volta. Quantità stimate per un mese in base a questo menu. La spunta vale anche per le prossime settimane: toglila quando un prodotto finisce.' : 'Prodotti che durano almeno una settimana'),
       l.voci.length ? REPARTI.map(r => { const v = l.voci.filter(x => x.reparto === r); return v.length ? [h('h3', {}, r), v.map(x => riga(l, x))] : null; }) : h('p', {}, 'Niente da comprare.'),
-      l.voci.length ? h('div', { class: 'azioni' }, bottone('Copia la lista', () => copia(`${titoloLista(l)}\n` + (l.voci.filter(v => !presa(v, segni[l.id + '|' + v.k])).map(v => `- ${v.nome}${v.evento ? '' : ' ' + quantita(v)}`).join('\n') || 'Tutto preso')))) : null)),
+      l.voci.length ? h('div', { class: 'azioni' }, bottone('Copia la lista', () => copia(`${titoloLista(l)}\n` + (l.voci.filter(v => !giaPresa(l, v)).map(v => `- ${v.nome}${v.evento ? '' : ' ' + quantita(v, l.tipo === 'scorta')}`).join('\n') || 'Tutto preso'))), l.tipo === 'scorta' && l.voci.some(v => giaPresa(l, v)) ? bottone('Ricomincia il mese', () => { if (confirm('Togliere tutte le spunte dalle scorte?')) { stato.scorte = {}; registra(); } }) : null) : null)),
     h('section', { class: 'scheda' }, h('h2', {}, 'Altro'), stato.extra.map(x => h('div', { class: 'riga' }, h('label', {}, h('input', { type: 'checkbox', checked: x.fatto, onchange: e => { x.fatto = e.target.checked; registra(); } }), h('span', { class: 'nome' + (x.fatto ? ' presa' : '') }, x.nome)),
       h('button', { type: 'button', 'aria-label': 'Togli ' + x.nome, onclick: () => { stato.extra = stato.extra.filter(y => y !== x); registra(); } }, 'togli'))),
       h('form', { class: 'azioni', onsubmit: e => { e.preventDefault(); const n = nuovo.value.trim(); if (n) { stato.extra.push({ id: nuovoId(), nome: n, fatto: false }); registra(); } } }, nuovo, h('button', {}, 'Aggiungi'))),
     h('section', { class: 'scheda' }, giorni, h('p', { class: 'tenue' }, 'Ogni spesa copre fino alla successiva. Pesce e carne freschi: rispetta le scadenze, o congela.')),
   ];
+}
+
+function finestraSposta(l, v) {
+  apri(h('h2', {}, 'Quando compri: ' + v.nome), h('div', { class: 'azioni' }, Object.entries(POSTI).map(([k, t]) => { const b = bottone(t, () => { stato.posti[v.k] = k; chiudi(); registra(); }); b.disabled = k === l.tipo; return b; })), annulla());
 }
 
 // ---------- Persone e piani ----------
@@ -167,7 +182,7 @@ function finestraPersona(p) {
     if (p) stato.persone[stato.persone.indexOf(p)] = nuovo; else stato.persone.push(nuovo);
     chiudi(); registra();
   } }, h('h2', {}, p ? 'Modifica persona' : 'Nuova persona'), campo('Nome o soprannome', nome), all, campo('Altri alimenti da escludere per allergia', altre), campo('Alimenti preferiti', si), campo('Alimenti non graditi', no),
-    h('p', { class: 'tenue' }, 'Le allergie escludono sempre. I gusti contano solo se il piano offre un\'alternativa.'),
+    h('p', { class: 'tenue' }, 'Per allergie e alimenti non graditi l\'app propone sempre alternative, che puoi cambiare.'),
     giorni.length ? [h('h3', {}, 'Quale piano in quale giorno'), giorni.map((s, i) => campo(GIORNI[i], s))] : null,
     h('div', { class: 'azioni' }, h('button', { class: 'primario' }, 'Salva'), annulla(), p ? bottone('Elimina', () => { if (confirm(`Eliminare ${p.nome} e i suoi piani?`)) { stato.persone = stato.persone.filter(q => q !== p); stato.piani = stato.piani.filter(q => q.personaId !== p.id); stato.eventi = stato.eventi.map(e => ({ ...e, persone: e.persone.filter(i => i !== p.id), via: e.persone.length === 1 && e.persone[0] === p.id })).filter(e => !e.via).map(({ via, ...e }) => e); chiudi(); registra(); } }, 'pericolo') : null)));
 }
