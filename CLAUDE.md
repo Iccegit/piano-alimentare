@@ -29,5 +29,9 @@ Web app in JavaScript senza dipendenze ne' build. Interfaccia e codice in italia
 
 ## Fasi
 1. Fatta: importazione tramite chat, profili, eventi, menu, spesa, dati locali.
-2. Da fare: login e sincronizzazione con Firestore (progetto Firebase dedicato, accesso solo ai membri autorizzati).
-3. Da fare: pubblicazione online.
+2. Da fare: login e sincronizzazione con Firestore (un solo progetto Firebase dedicato). Decisioni dell'utente:
+   - Dati divisi per "casa": persone, piani, menu, eventi, spesa e scorte propri. Le regole Firestore impediscono la lettura fra case diverse.
+   - Un responsabile per casa gestisce i piani; un amministratore e' membro di tutte le case e passa dall'una all'altra.
+   - Nessuno mangia regolarmente in due case. Per l'ospite occasionale di un'altra casa serve un invito: toglie il pasto nella sua casa e lo aggiunge nell'altra, copiando solo porzioni e alimenti da evitare di quel pasto, non il piano.
+   - Email dei membri solo in Firebase, mai nel repository.
+3. Fatta: pubblicazione su GitHub Pages dal ramo `main` (https://iccegit.github.io/piano-alimentare/). Ogni push su `main` va online.
