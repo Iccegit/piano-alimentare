@@ -174,8 +174,8 @@ function finestraPersona(p) {
 function finestraImporta(p, testo = '') {
   const area = h('textarea', { value: testo, 'aria-label': 'Risposta di Claude', placeholder: 'Incolla qui la risposta' }), esito = h('div');
   apri(h('h2', {}, 'Carica un piano per ' + p.nome),
-    h('ol', {}, h('li', {}, 'Copia la richiesta.'), h('li', {}, 'In una chat di Claude incollala e allega il PDF o la foto, dopo aver coperto nome e dati anagrafici.'), h('li', {}, 'Copia tutta la risposta e incollala qui sotto.')),
-    h('div', { class: 'azioni' }, bottone('Copia la richiesta', () => navigator.clipboard?.writeText ? navigator.clipboard.writeText(RICHIESTA).then(() => messaggio('Richiesta copiata'), () => { area.value = RICHIESTA; area.select(); messaggio('Copia il testo dal riquadro'); }) : (area.value = RICHIESTA, area.select())), bottone('Apri un file', () => scegliFile(t => { area.value = t; }))),
+    h('ol', {}, h('li', {}, 'Copia la richiesta.'), h('li', {}, 'In una chat di Claude incollala e allega il PDF o la foto, dopo aver coperto nome e dati anagrafici.'), h('li', {}, 'Scarica il file piano.json che ti prepara e aprilo con "Apri un file". Se ricevi solo testo, copialo tutto e incollalo qui sotto.')),
+    h('div', { class: 'azioni' }, bottone('Copia la richiesta', () => navigator.clipboard?.writeText ? navigator.clipboard.writeText(RICHIESTA).then(() => messaggio('Richiesta copiata'), () => { area.value = RICHIESTA; area.select(); messaggio('Copia il testo dal riquadro'); }) : (area.value = RICHIESTA, area.select())), bottone('Apri un file', () => scegliFile(t => { area.value = t; messaggio('File letto: ora premi Controlla'); }))),
     area, esito, h('div', { class: 'azioni' }, bottone('Controlla', () => {
       const { piani, errori } = leggiRisposta(area.value);
       if (errori.length) esito.replaceChildren(h('div', { class: 'avviso grave' }, h('b', {}, 'Non posso ancora caricarlo'), h('ul', {}, errori.slice(0, 15).map(t => h('li', {}, t)))));
@@ -245,7 +245,8 @@ function finestraEvento(ev) {
 
 // ---------- Backup ----------
 function scegliFile(fatto) {
-  const i = h('input', { type: 'file', accept: '.json,.txt,application/json,text/plain' });
+  // Nessun filtro sul tipo: alcuni telefoni non riconoscono i .json e non li lascerebbero scegliere.
+  const i = h('input', { type: 'file' });
   i.addEventListener('change', async () => { if (i.files[0]) fatto(await i.files[0].text()); }); i.click();
 }
 function scaricaBackup() {

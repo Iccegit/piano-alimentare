@@ -98,7 +98,8 @@ REGOLE
 - Trascrivi solo quello che c'è scritto. Non aggiungere, correggere, completare o consigliare nulla.
 - Se una quantità manca o è "q.b.", metti "qta": null. Se qualcosa è illeggibile o ambiguo, non indovinare: descrivilo in "dubbi".
 - Non riportare nome, dati anagrafici, peso, misure o diagnosi.
-- Rispondi solo con il JSON completo, in un unico blocco di codice.
+- Consegna il JSON completo come file scaricabile di nome piano.json. Solo se non puoi creare file, scrivilo in un unico blocco di codice.
+- Scrivilo compatto, senza rientri, e ometti gli elenchi vuoti. Non abbreviare e non saltare nessun pasto.
 
 CAMPI
 - "menu": una voce per ogni pasto previsto.

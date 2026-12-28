@@ -20,7 +20,7 @@ const PORTA = 8137, URL_ = `http://localhost:${PORTA}/`, FOTO = process.env.FOTO
       await btn('Carica un piano').click(); await btn('Copia la richiesta').click(); assert.match(await p.evaluate(() => navigator.clipboard.readText()), /FORMATO/);
       await p.getByLabel('Risposta di Claude').fill('{"menu":['); await btn('Controlla').click(); await p.getByText('Non posso ancora caricarlo').waitFor();
       const d = await p.evaluate(async () => { const m = await import('./js/esempio.js'); return JSON.stringify({ ...m.PIANO_GIORNI, nome: 'Piano <img src=x>', dubbi: ['Quantità poco leggibile'] }); });
-      await p.getByLabel('Risposta di Claude').fill('```json\n' + d + '\n```'); await foto('importa'); await btn('Controlla').click(); await p.getByText('Quantità poco leggibile').waitFor(); assert.equal(await p.locator('dialog img').count(), 0);
+      const [fp] = await Promise.all([p.waitForEvent('filechooser'), btn('Apri un file').click()]); await fp.setFiles({ name: 'piano.json', mimeType: 'application/octet-stream', buffer: Buffer.from('```json\n' + d + '\n```') }); await p.getByText('File letto').waitFor(); await foto('importa'); await btn('Controlla').click(); await p.getByText('Quantità poco leggibile').waitFor(); assert.equal(await p.locator('dialog img').count(), 0);
       await p.locator('dialog').getByText('pasta 80 g [glutine], passata di pomodoro 100 g', { exact: false }).first().waitFor(); await p.locator('dialog').getByText('pesce: almeno 3').waitFor(); assert.ok(await btn('Salva il piano').isDisabled()); await foto('conferma'); await p.getByLabel('Ho confrontato tutto').check(); await btn('Salva il piano').click();
     });
     await passo('menu senza glutine, con scambi', async () => {
