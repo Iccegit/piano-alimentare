@@ -15,5 +15,7 @@ I dati restano sul dispositivo. Dopo la prima apertura funziona anche senza rete
 ## Valori nutrizionali
 Il confronto delle alternative usa USDA National Nutrient Database for Standard Reference, Release 28 (2015), di pubblico dominio, incorporato nell'app. Sono valori medi di prodotti crudi o secchi: servono a orientarsi, non a prescrivere.
 
+Per i pasti da McDonald's (evento "Si mangia fuori") l'app usa i valori per porzione pubblicati su mcdonalds.it, con data di rilevazione in `js/mcdonalds.js`. Gli allergeni non sono inclusi. Progetto non affiliato a McDonald's.
+
 ## Sviluppo
 Nessuna dipendenza e nessuna build. `npm run avvia` (http://localhost:8080), `npm test`, `npm run test:pagina` (richiede Playwright).

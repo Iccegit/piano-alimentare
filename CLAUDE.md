@@ -8,6 +8,7 @@ Web app in JavaScript senza dipendenze ne' build. Interfaccia e codice in italia
 - Le allergie sono un vincolo assoluto e, nel dubbio, escludono. Sono controllate due volte: nella generazione (`variantiDi`) e in `verifica`, che ricontrolla il menu a ogni visualizzazione.
 - Un alimento non gradito pesa piu' delle frequenze del piano: si sostituisce e lo scostamento si segnala come nota.
 - Valori nutrizionali: `js/nutrienti.js` e' generato da `strumenti/nutrienti.js` sui file USDA SR28; mai inserire valori a memoria. Incorporati e non richiesti online: funzionano senza rete e non fanno uscire dati. Se manca un dato `js/confronto.js` risponde null e l'app lo dichiara ("confronto non disponibile", "quantita' da definire").
+- McDonald's: `js/mcdonalds.js` (valori ufficiali italiani con data e pagina) e `js/fuori.js`. L'ordine sta in `evento.ordini["idPersona|pasto"]`, non entra in `firma`, non modifica gli altri pasti. mcdonalds.it rifiuta i programmi automatici: non aggirarlo. Allergeni assenti = "non verificati", mai "adatto".
 - Lattosio (intolleranza) e latte (allergia) sono distinti: i prodotti "senza lattosio" vanno bene solo per il primo.
 - Spesa in tre posti (`postoDi`): freschi, settimana, scorte del mese. Le spunte delle scorte (`stato.scorte`) valgono per tutte le settimane; le quantita' si arrotondano solo a schermo.
 - I dati importati passano sempre da `h()` come testo, mai da innerHTML.

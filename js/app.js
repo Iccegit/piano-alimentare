@@ -1,9 +1,11 @@
 import { carica, salva, vuoto, normalizza, nuovoId, eChiave } from './stato.js';
 import { leggiRisposta, validaPiano, RICHIESTA, GIORNI, PASTI, NOMI_PASTI } from './formato.js';
 import { ALLERGENI, REPARTI, POSTI } from './alimenti.js';
-import { generaMenu, verifica, firma, alternative, cottureUnite, lunediDi, aggiungiGiorni, saltato, fuoriPiano, pianiDi } from './motore.js';
+import { generaMenu, verifica, firma, alternative, cottureUnite, lunediDi, aggiungiGiorni, saltato, eventiDi, fuoriPiano, pianiDi } from './motore.js';
 import { calcolaSpesa, formatta, quantita, presa } from './spesa.js';
 import { testoDifferenza, rilevante } from './confronto.js';
+import { PRODOTTI, FONTE_MC } from './mcdonalds.js';
+import { righe, totale, nonAdatto, daVerificare, previsto } from './fuori.js';
 import { FONTE } from './nutrienti.js';
 import { PIANO_GIORNI, PIANO_OPZIONI } from './esempio.js';
 
@@ -99,7 +101,7 @@ function vistaPasto(m, g, pasto) {
   for (const p of stato.persone) {
     const voci = m.giorni[g]?.[p.id]?.voci || [];
     if (!voci.some(v => v.pasto === pasto)) continue;
-    if (saltato(stato, settimana, g, pasto, p.id)) { fuori.push(p.nome); continue; }
+    if (saltato(stato, settimana, g, pasto, p.id)) { fuori.push({ p, voci: voci.filter(v => v.pasto === pasto) }); continue; }
     voci.forEach((v, i) => {
       if (v.pasto !== pasto) return;
       const k = v.scoperto ? `scoperto ${p.id} ${i}` : v.nome + '|' + v.ingredienti.map(x => x.alimento).sort().join('|');
@@ -108,10 +110,37 @@ function vistaPasto(m, g, pasto) {
     });
   }
   if (!piatti.size && !fuori.length) return null;
-  return [h('h3', {}, NOMI_PASTI[pasto]), fuori.length ? h('p', { class: 'tenue' }, 'Fuori: ' + fuori.join(', ')) : null,
+  return [h('h3', {}, NOMI_PASTI[pasto]), fuori.map(({ p, voci }) => {
+      const e = eventoFuori(g, pasto, p.id), ordine = e.ordini?.[p.id + '|' + pasto], r = righe(ordine);
+      return h('button', { type: 'button', class: 'piatto', onclick: () => finestraMc(e, p, pasto, voci) }, h('b', {}, `Fuori: ${p.nome}`),
+        r.length ? [h('span', { class: 'tenue' }, "McDonald's: " + r.map(([x, n]) => (n > 1 ? n + ' ' : '') + x.nome).join(', ')), confrontoMc(ordine, voci)] : h('span', { class: 'tenue' }, "Vai da McDonald's? Tocca per scegliere cosa mangi"));
+    }),
     [...piatti.values()].map(({ v, chi }) => h('button', { type: 'button', class: 'piatto', onclick: () => finestraPiatto(m, g, chi) },
       h('b', {}, v.scoperto ? 'Da scegliere' : titolo(v)), etichetta(v),
       chi.map(c => [h('span', { class: 'tenue' }, `${c.p.nome}: ${c.v.scoperto ? 'il piano prevede solo piatti con ' + c.v.motivi.join(', ') : descrivi(c.v)}`), confronto(c.v)])))];
+}
+const eventoFuori = (g, pasto, id) => eventiDi(stato, settimana, g, pasto, id).find(e => e.tipo === 'fuori');
+const testoValori = v => `${v[0]} kcal, proteine ${v[1]} g, carboidrati ${v[2]} g, grassi ${v[3]} g`;
+function confrontoMc(ordine, voci) {
+  const t = totale(ordine), p = previsto(voci);
+  return [h('span', {}, `Totale: ${testoValori(t.v)}, sale ${String(t.sale).replace('.', ',')} g`),
+    h('span', { class: 'tenue' }, `Pasto del piano: ${testoValori(p.v)}${p.mancano.length ? ` (dato parziale, mancano: ${[...new Set(p.mancano)].join(', ')})` : ''}`),
+    p.mancano.length ? null : h('span', { class: rilevante(t.v.map((x, i) => x - p.v[i])) ? 'rilevante' : 'tenue' }, testoDifferenza(t.v.map((x, i) => x - p.v[i])))];
+}
+function finestraMc(ev, p, pasto, voci) {
+  const k = p.id + '|' + pasto, ordine = { ...(ev.ordini?.[k] || {}) }, somma = h('div', { class: 'piatto', 'aria-live': 'polite' }), altre = daVerificare(p);
+  const aggiorna = () => somma.replaceChildren(...confrontoMc(ordine, voci).filter(Boolean));
+  const riga = x => {
+    const no = nonAdatto(x, p), vietato = no?.length > 0, conta = h('span', { class: 'qta' }, String(ordine[x.id] || 0));
+    if (vietato) delete ordine[x.id];
+    const passo = (segno, n) => { const b = bottone(segno, () => { const q = Math.max(0, Math.min(20, (ordine[x.id] || 0) + n)); if (q) ordine[x.id] = q; else delete ordine[x.id]; conta.textContent = q; aggiorna(); }); b.setAttribute('aria-label', `${n > 0 ? 'Aggiungi' : 'Togli'} ${x.nome}`); b.disabled = vietato; return b; };
+    return h('div', { class: 'riga prodotto' }, h('span', { class: 'nome' }, x.nome, h('span', { class: 'tenue' }, testoValori(x.v.map(Math.round))), vietato ? h('span', { class: 'rilevante' }, 'Non adatto: ' + no.join(', ')) : no === null ? h('span', { class: 'rilevante' }, 'Allergeni non verificati') : null, h('a', { href: x.pagina, target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Scheda ufficiale di ' + x.nome }, 'Scheda ufficiale')), passo('-', -1), conta, passo('+', 1));
+  };
+  aggiorna();
+  apri(h('h2', {}, `McDonald's: ${p.nome}, ${NOMI_PASTI[pasto].toLowerCase()}`), p.allergeni.length || altre.length ? h('div', { class: 'avviso grave' }, 'L\'app non conosce gli allergeni di questi prodotti. Prima di ordinare apri la scheda ufficiale e chiedi al ristorante, anche per le possibili contaminazioni' + (altre.length ? `. Questi alimenti non sono tra gli allergeni dichiarati, verificali a parte: ${altre.join(', ')}` : '') + '.') : null, h('div', { class: 'scheda' }, somma),
+    [...new Set(PRODOTTI.map(x => x.cat))].map((c, i) => h('details', { open: i === 0 }, h('summary', {}, c), PRODOTTI.filter(x => x.cat === c).map(riga))),
+    h('p', { class: 'tenue' }, `${FONTE_MC} Ricette e valori possono cambiare. L'app non modifica gli altri pasti per compensare.`),
+    h('div', { class: 'azioni' }, bottone('Salva', () => { const o = { ...(ev.ordini || {}) }; if (Object.keys(ordine).length) o[k] = ordine; else delete o[k]; if (Object.keys(o).length) ev.ordini = o; else delete ev.ordini; chiudi(); registra(); }, 'primario'), annulla()));
 }
 function finestraPiatto(m, g, chi) {
   if (m.firma !== firma(stato, settimana)) return messaggio('Prima rigenera il menu: i dati sono cambiati');
@@ -254,7 +283,7 @@ function finestraEvento(ev) {
   apri(h('form', { onsubmit: e => {
     e.preventDefault(); if (!nome.value.trim() || !data.value) return;
     if (tipo.value !== 'nota' && !lette(pasti).length) return messaggio('Scegli almeno un pasto');
-    const nuovo = { id: x.id || nuovoId(), nome: nome.value.trim(), data: data.value, tipo: tipo.value, pasti: lette(pasti), persone: lette(chi), ospiti: tipo.value === 'ospiti' ? Number(ospiti.value) : 0, comprare: elenco(comprare.value) };
+    const nuovo = { id: x.id || nuovoId(), nome: nome.value.trim(), data: data.value, tipo: tipo.value, pasti: lette(pasti), persone: lette(chi), ospiti: tipo.value === 'ospiti' ? Number(ospiti.value) : 0, comprare: elenco(comprare.value), ...(x.ordini && tipo.value === 'fuori' ? { ordini: x.ordini } : {}) };
     if (ev) stato.eventi[stato.eventi.indexOf(ev)] = nuovo; else stato.eventi.push(nuovo);
     settimana = lunediDi(nuovo.data); chiudi(); registra();
   } }, h('h2', {}, ev ? 'Modifica evento' : 'Nuovo evento'), campo('Cosa', nome), campo('Quando', data), campo('Come cambia il menu', tipo), cOspiti, pasti, stato.persone.length ? chi : null, campo('Da aggiungere alla spesa', comprare),

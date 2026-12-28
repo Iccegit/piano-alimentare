@@ -8,6 +8,8 @@ import { chiave } from '../js/testo.js';
 import { normalizza, vuoto } from '../js/stato.js';
 import { valori, differenza, apporto, testoDifferenza, rilevante } from '../js/confronto.js';
 import { proposte } from '../js/sostituti.js';
+import { PRODOTTI } from '../js/mcdonalds.js';
+import { totale, nonAdatto, previsto, righe } from '../js/fuori.js';
 import { PIANO_GIORNI, PIANO_OPZIONI } from '../js/esempio.js';
 
 const S = '2027-01-04';
@@ -186,6 +188,21 @@ test('proposte: quantita\' su proteine o carboidrati, calorie limitate, le piu\'
   assert.equal(r.find(v => v.ing.alimento === 'pasta').ing.qta, 85);
   const ignoto = proposte(ing('pesce misto', { qta: 200, gruppi: ['pesce'] }), divieti(persona('x', null, { allergeni: ['pesce'] })));
   assert.ok(ignoto.every(v => v.ing.qta == null)); assert.equal(formatta(null, ignoto[0].ing.unita), 'quantità da definire');
+});
+test('McDonald\'s: valori coerenti e completi', () => {
+  assert.equal(new Set(PRODOTTI.map(p => p.id)).size, PRODOTTI.length);
+  for (const p of PRODOTTI) {
+    const [k, pr, c, g] = p.v; assert.ok(p.v.every(Number.isFinite) && Number.isFinite(p.sale) && p.pagina.startsWith('https://www.mcdonalds.it/'), p.id);
+    assert.ok(Math.abs(k - (4 * pr + 4 * c + 9 * g)) <= Math.max(10, k * 0.04), `${p.id}: ${k} contro ${4 * pr + 4 * c + 9 * g}`);
+  }
+});
+test('McDonald\'s: totale, allergeni ignoti mai dati per buoni, firma invariata', () => {
+  assert.deepEqual(totale({ 'big-mac': 1, 'patatine-medie': 1, 'coca-cola-zero': 2, inesistente: 3 }), { v: [871, 31, 81, 45], sale: 2.6 }); assert.equal(righe({ inesistente: 1 }).length, 0);
+  assert.equal(nonAdatto(PRODOTTI[0], persona('x', null, { allergeni: ['latte'] })), null); assert.deepEqual(nonAdatto(PRODOTTI[0], persona('x', null)), []);
+  assert.equal(nonAdatto({ ...PRODOTTI[0], allergeni: ['latte'] }, persona('x', null, { allergeni: ['lattosio'] })).length, 1);
+  assert.deepEqual(previsto([{ ingredienti: [ing('merluzzo', { qta: 200 }), ing('barretta')] }]), { v: [164, 36, 0, 1], mancano: ['barretta'] });
+  const s = base(); s.eventi = [{ id: 'e', nome: 'Mc', data: S, tipo: 'fuori', pasti: ['cena'], persone: [], ospiti: 0, comprare: [] }]; const f = firma(s, S);
+  s.eventi[0].ordini = { 'Anna|cena': { 'big-mac': 1 } }; assert.equal(firma(s, S), f); assert.deepEqual(normalizza(JSON.parse(JSON.stringify(s))).eventi, s.eventi);
 });
 test('date e backup', () => {
   assert.equal(lunediDi('2027-01-10'), S); assert.equal(lunediDi(S), S);

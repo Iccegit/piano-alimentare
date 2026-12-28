@@ -274,7 +274,7 @@ export const voceMenu = (v, x) => (x
 /** Impronta dei dati usati: se cambia, il menu salvato non e' piu' aggiornato. */
 export function firma(stato, settimana) {
   const fine = aggiungiGiorni(settimana, 6);
-  const s = JSON.stringify([3, stato.persone, stato.piani, stato.eventi.filter(e => e.tipo === 'fuori' && e.data >= settimana && e.data <= fine)]);
+  const s = JSON.stringify([3, stato.persone, stato.piani, stato.eventi.filter(e => e.tipo === 'fuori' && e.data >= settimana && e.data <= fine).map(({ ordini, ...e }) => e)]);
   let h = 5381; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 33) ^ s.charCodeAt(i)) >>> 0;
   return h.toString(36);
 }

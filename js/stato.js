@@ -9,6 +9,13 @@ const ogg = x => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
 const arr = x => (Array.isArray(x) ? x : []);
 const testi = x => arr(x).filter(s => typeof s === 'string');
 
+/** Ordini da McDonald's: { "idPersona|pasto": { idProdotto: numero } } */
+function ordini(x) {
+  const o = {};
+  for (const [k, v] of Object.entries(ogg(x))) { const r = Object.entries(ogg(v)).filter(([, n]) => Number.isInteger(n) && n > 0 && n < 100); if (r.length) o[k] = Object.fromEntries(r); }
+  return Object.keys(o).length ? { ordini: o } : {};
+}
+
 /** Controlla e ripulisce dati salvati o di un backup; lancia un errore se non sono utilizzabili. */
 export function normalizza(d) {
   if (ogg(d).v !== 1 || !Array.isArray(d.persone) || !Array.isArray(d.piani)) throw new Error('Il file non è un backup di questa app');
@@ -20,7 +27,7 @@ export function normalizza(d) {
     if (errori.length) throw new Error('Un piano nel file è danneggiato: ' + errori[0]);
     if (typeof p.id === 'string' && ids.has(p.personaId)) s.piani.push({ ...piano, id: p.id, personaId: p.personaId, spostabile: p.spostabile !== false });
   }
-  s.eventi = arr(d.eventi).filter(e => e && /^\d{4}-\d\d-\d\d$/.test(e.data)).map(e => ({ id: String(e.id), nome: String(e.nome || 'Evento'), data: e.data, tipo: e.tipo === 'fuori' || e.tipo === 'ospiti' ? e.tipo : 'nota', pasti: testi(e.pasti), persone: testi(e.persone), ospiti: Math.max(0, Math.floor(Number(e.ospiti)) || 0), comprare: testi(e.comprare) }));
+  s.eventi = arr(d.eventi).filter(e => e && /^\d{4}-\d\d-\d\d$/.test(e.data)).map(e => ({ id: String(e.id), nome: String(e.nome || 'Evento'), data: e.data, tipo: e.tipo === 'fuori' || e.tipo === 'ospiti' ? e.tipo : 'nota', pasti: testi(e.pasti), persone: testi(e.persone), ospiti: Math.max(0, Math.floor(Number(e.ospiti)) || 0), comprare: testi(e.comprare), ...(ordini(e.ordini)) }));
   for (const [k, m] of Object.entries(ogg(d.menu))) if (/^\d{4}-\d\d-\d\d$/.test(k) && arr(m?.giorni).length === 7) s.menu[k] = m;
   s.spuntati = ogg(d.spuntati); 
   // Fino alla prima versione c'era solo la scelta fresco si'/no.
