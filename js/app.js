@@ -221,7 +221,7 @@ function esempio() {
 }
 
 // ---------- Eventi ----------
-const TIPI = { fuori: 'Si mangia fuori: il pasto esce da menu e spesa', ospiti: 'In casa con ospiti: aggiungi porzioni', nota: 'Solo promemoria' };
+const TIPI = { fuori: 'Si mangia fuori: pasto tolto', ospiti: 'Ospiti in casa: più porzioni', nota: 'Solo promemoria' };
 function vistaEventi() {
   const fine = aggiungiGiorni(settimana, 6), riga = e => h('button', { type: 'button', class: 'piatto', onclick: () => finestraEvento(e) }, h('b', {}, `${dataBreve(e.data)} ${e.nome}`), h('span', { class: 'tenue' }, [TIPI[e.tipo].split(':')[0], e.pasti.map(p => NOMI_PASTI[p]).join(', '), e.persone.length ? stato.persone.filter(p => e.persone.includes(p.id)).map(p => p.nome).join(', ') : 'tutti'].filter(Boolean).join(' - ')));
   const ord = [...stato.eventi].sort((a, b) => a.data.localeCompare(b.data)), qui = ord.filter(e => e.data >= settimana && e.data <= fine), dopo = ord.filter(e => e.data > fine);

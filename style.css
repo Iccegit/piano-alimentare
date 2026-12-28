@@ -1,6 +1,7 @@
 :root { color-scheme: light dark; --sfondo: #f4f5f1; --carta: #fff; --testo: #1d2521; --tenue: #5d6862; --riga: #dde1db; --verde: #1f6b4a; --su-verde: #fff; --chiaro: #e3efe7; --rosso: #a32a1c; --rosso-ch: #fbe9e5; --giallo-ch: #fbf3d9; }
 @media (prefers-color-scheme: dark) { :root { --sfondo: #121714; --carta: #1c2320; --testo: #e8ece9; --tenue: #a2ada7; --riga: #333d38; --verde: #7cc8a1; --su-verde: #0c1f15; --chiaro: #243a2f; --rosso: #ff9d8d; --rosso-ch: #3f211c; --giallo-ch: #39321a; } }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin: 0; background: var(--sfondo); color: var(--testo); font: 16px/1.45 system-ui, sans-serif; padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 header, main { max-width: 720px; margin: 0 auto; padding: 0 16px; }
 header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding-top: calc(14px + env(safe-area-inset-top)); }
