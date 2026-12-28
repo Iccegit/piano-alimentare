@@ -1,9 +1,10 @@
 import test from 'node:test';
+import { componi, conIlResto, concreti } from '../js/abbinamenti.js';
 import assert from 'node:assert/strict';
 import { validaPiano, leggiRisposta, RICHIESTA, PASTI } from '../js/formato.js';
 import { generaMenu, verifica, lunediDi, aggiungiGiorni, frequenzeDi, alternative, cottureUnite, variantiDi, fuoriPiano, firma } from '../js/motore.js';
 import { calcolaSpesa, periodi, quantita, formatta, quanto, presa } from '../js/spesa.js';
-import { divieti, ingredienteVietato, nomeVietato, repartoDi, postoDi } from '../js/alimenti.js';
+import { ALLERGENI, appartiene, divieti, ingredienteVietato, nomeVietato, repartoDi, postoDi } from '../js/alimenti.js';
 import { chiave } from '../js/testo.js';
 import { normalizza, vuoto } from '../js/stato.js';
 import { valori, differenza, apporto, testoDifferenza, rilevante } from '../js/confronto.js';
@@ -278,6 +279,66 @@ test('reparto dal gruppo quando il nome non e\' in elenco', () => {
   assert.deepEqual(r('finocchio', 'verdura'), ['Frutta e verdura', 'freschi']); assert.deepEqual(r('mango', 'frutta'), ['Frutta e verdura', 'freschi']); assert.deepEqual(r('miglio', 'cereali'), ['Dispensa', 'scorta']);
   assert.deepEqual(r('macadamia', 'frutta secca'), ['Dispensa', 'scorta']); assert.equal(r('petto di pollo', 'verdura')[0], 'Carne'); assert.equal(r('xyz', 'boh')[0], 'Altro'); assert.equal(repartoDi({ alimento: 'xyz' }), 'Altro');
 });
+// Piano inventato fatto di soli elenchi, come molti piani veri: categorie generiche e nessun piatto.
+const voceDi = (pasto, componente, ...nomi) => ({ giorno: null, pasto, componente, opzioni: nomi.map(([n, qta, ...gruppi]) => ({ nome: n[0].toUpperCase() + n.slice(1), ingredienti: [{ alimento: n, qta, unita: 'g', gruppi }] })) });
+const ELENCHI = { nome: 'Elenchi', menu: ['pranzo', 'cena'].flatMap(p => [
+  voceDi(p, 'primo', ['pasta', 70, 'cereali'], ['riso', 70, 'cereali'], ['pane', 60, 'cereali'], ['patata', 200, 'patate'], ['piadina', 80, 'cereali'], ['wasa', 30, 'cereali'], ['farro', 70, 'cereali']),
+  voceDi(p, 'secondo', ['carne magra', 150, 'carne bianca'], ['pesce', 180, 'pesce'], ['pesce in scatola', 70, 'pesce'], ['legumi secchi', 50, 'legumi'], ['affettato', 70, 'affettati'], ['formaggio fresco', 90, 'formaggi'], ['uovo', 120, 'uova']),
+  voceDi(p, 'contorno', ['verdura', 200, 'verdura']), voceDi(p, 'condimento', ['olio extravergine di oliva', 10, 'grassi'])]),
+  frequenze: [{ gruppo: 'carne bianca', min: 3, max: 4 }, { gruppo: 'pesce', min: 3 }, { gruppo: 'pesce in scatola', max: 1 }, { gruppo: 'legumi', min: 3 }, { gruppo: 'affettati', max: 1 }, { gruppo: 'pasto libero', min: 1, max: 1 }] };
+const conElenchi = (x = {}) => { const { piano, errori } = validaPiano(ELENCHI); assert.deepEqual(errori, []); return { ...vuoto(), persone: [persona('a', 'e', x)], piani: [{ ...piano, id: 'e', personaId: 'a', spostabile: true }] }; };
+const pastiDi = (m, id = 'a') => m.giorni.flatMap((d, g) => ['pranzo', 'cena'].map(p => ({ g, p, voci: d[id].voci.filter(v => v.pasto === p) })));
+
+test('abbinamenti: gli alimenti sciolti diventano piatti sensati, con verdure precise e di stagione', () => {
+  for (const seme of [1, 2, 3]) {
+    const s = conElenchi(), m = generaMenu(s, S, seme), verdure = new Map();
+    for (const { voci } of pastiDi(m)) {
+      assert.match(componi(voci), /^\S.* con .* e .*/); assert.ok(!voci.some((v, i) => conIlResto(v, voci.filter((_, j) => j !== i)) < 0), componi(voci));
+      const v = voci.find(x => x.componente === 'contorno').ingredienti[0]; assert.notEqual(v.alimento, 'verdura'); assert.equal(v.qta, 200); verdure.set(v.alimento, (verdure.get(v.alimento) || 0) + 1);
+      assert.ok(!voci.some(fuoriPiano), 'una scelta lasciata libera dal piano non e\' una sostituzione');
+    }
+    assert.ok(verdure.size >= 4 && verdure.size <= 9, String(verdure.size)); assert.ok(Math.max(...verdure.values()) <= 3);
+    assert.deepEqual(verifica(s, S, m).filter(a => a.grave), []);
+    const lista = calcolaSpesa(s, S, m).flatMap(l => l.voci.map(v => v.nome)); for (const g of ['verdura', 'pesce', 'carne magra', 'affettato']) assert.ok(!lista.includes(g), g);
+  }
+  assert.ok(!concreti({ alimento: 'verdura', qta: null, gruppi: [] }, 1, []).some(i => ['zucchine', 'pomodori', 'melanzane'].includes(i.alimento))); assert.ok(concreti({ alimento: 'verdura', qta: null, gruppi: [] }, 7, []).some(i => i.alimento === 'zucchine'));
+  assert.equal(concreti({ alimento: 'insalata di mare', qta: 1, gruppi: [] }, 1, []), null);
+});
+test('scelte dell\'app: mai allergeni, mai alimenti non graditi, gruppi del piano rispettati', () => {
+  for (const cod of Object.keys(ALLERGENI)) {
+    const s = conElenchi({ allergeni: [cod] }), m = generaMenu(s, S, 1), v = divieti(s.persone[0]);
+    for (const { voci } of pastiDi(m)) for (const x of voci) for (const i of x.ingredienti) assert.equal(ingredienteVietato(i, v), null, cod + ' ' + i.alimento);
+    assert.ok(!verifica(s, S, m).some(a => /contiene/.test(a.testo)));
+  }
+  const s = conElenchi({ nonPiace: ['broccoli', 'coniglio'], altreAllergie: ['carote'] }), nomi = pastiDi(generaMenu(s, S, 1)).flatMap(x => x.voci.flatMap(v => v.ingredienti.map(i => i.alimento)));
+  for (const n of ['broccoli', 'coniglio', 'carote']) assert.ok(!nomi.includes(n), n);
+  const c = gruppi => concreti({ alimento: 'carne magra', qta: 1, unita: 'g', gruppi }, 1, []);
+  assert.ok(c(['carne bianca']).every(i => !appartiene(i, 'carne rossa'))); assert.ok(c([]).some(i => appartiene(i, 'carne rossa')) && c([]).every(i => !(appartiene(i, 'carne rossa') && appartiene(i, 'carne bianca'))));
+});
+test('nome del piatto: chiaro, al plurale, solo per alimenti sciolti', () => {
+  const v = (alimento, ...gruppi) => ({ ingredienti: [{ alimento, gruppi }] }), olio = v('olio extravergine', 'grassi');
+  assert.equal(componi([v('quinoa', 'cereali'), v('cece', 'legumi'), v('zucca', 'verdura'), olio]), 'Quinoa con ceci e zucca');
+  assert.equal(componi([v('patata bianca', 'verdura'), v('orata', 'pesce'), v('finocchi', 'verdura')]), 'Orata con patate e finocchi');
+  assert.equal(componi([v('pane', 'cereali'), v('pasta di legumi', 'legumi'), v('spinaci', 'verdura')]), 'Pasta di legumi con spinaci e pane');
+  assert.equal(componi([v('mela', 'frutta')]), null); assert.equal(componi([{ ingredienti: [...v('pasta', 'cereali').ingredienti, ...v('ceci', 'legumi').ingredienti] }]), null);
+});
+test('alternative: prima quelle che stanno bene con il resto del pasto', () => {
+  const s = conElenchi(), m = generaMenu(s, S, 1), { g, voci } = pastiDi(m)[0], i = m.giorni[g].a.voci.indexOf(voci[1]), resto = voci.filter(v => v !== voci[1]);
+  const n = alternative(s, m, g, 'a', i).slice(0, 10).map(v => conIlResto(v, resto)); assert.ok(n[0] > 0 && !n.slice(0, 3).includes(-1), n.join());
+});
+test('colazione: "opzione 1" e "opzione 2" scritte come componenti tornano alternative', () => {
+  const o = (nome, ...i) => ({ nome, ingredienti: i.map(a => ({ alimento: a, qta: 10, unita: 'g' })) }), menu = [
+    { pasto: 'colazione', componente: 'opzione 1 - latte', opzioni: [o('Latte e avena', 'latte', 'avena'), o('Latte e mais', 'latte', 'mais')] }, { pasto: 'colazione', componente: 'opzione 1 - aggiunta', opzioni: [o('Noci', 'noci'), o('Mandorle', 'mandorle')] },
+    { pasto: 'colazione', componente: 'principale', opzioni: [o('Opzione 2: pane e miele', 'pane', 'miele')] }, { pasto: 'pranzo', componente: 'primo', opzioni: [o('Riso', 'riso')] }];
+  const { piano, errori } = validaPiano({ menu }); assert.deepEqual(errori, []); assert.deepEqual(piano.menu.map(m => [m.pasto, m.componente, m.opzioni.length]), [['colazione', 'principale', 5], ['pranzo', 'primo', 1]]);
+  assert.deepEqual(piano.menu[0].opzioni[0].ingredienti.map(i => i.alimento), ['latte', 'avena', 'noci']); assert.equal(piano.menu[0].opzioni[0].nome, 'Opzione 1: latte e avena, noci'); assert.equal(piano.dubbi.length, 1);
+  assert.deepEqual(validaPiano({ ...piano, menu: piano.menu.map(m => ({ ...m, giorno: null })) }).piano, piano, 'rileggere un piano salvato non lo cambia');
+});
+test('pasto libero: nota con le istruzioni, soddisfatta da un pasto fuori', () => {
+  const s = conElenchi(), m = generaMenu(s, S, 1), libero = x => verifica(x, S, m).filter(a => /liber/.test(a.testo));
+  assert.equal(libero(s).length, 1); assert.ok(!libero(s)[0].grave); s.eventi.push({ id: '1', nome: 'Pizza', data: S, tipo: 'fuori', pasti: ['cena'], persone: [], ospiti: 0, comprare: [] }); assert.equal(libero(s).length, 0);
+});
+
 test('date e backup', () => {
   assert.equal(lunediDi('2027-01-10'), S); assert.equal(lunediDi(S), S);
   const s = base(); s.menu[S] = generaMenu(s, S, 1);

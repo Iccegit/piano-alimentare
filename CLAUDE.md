@@ -22,6 +22,7 @@ Web app in JavaScript senza dipendenze ne' build. Interfaccia e codice in italia
 - `js/testo.js`: confronto dei nomi (singolare/plurale, accenti). `js/alimenti.js`: allergeni, gruppi, reparti, freschi.
 - `js/formato.js`: formato del piano, controllo e richiesta da copiare in chat (`RICHIESTA`).
 - `js/motore.js`: menu (ricerca casuale con seme, quindi ripetibile), controllo finale, cotture da unire.
+- `js/abbinamenti.js`: dagli alimenti sciolti al piatto. Tabella `COPPIE` (carboidrato x secondo, da -2 a 2), verdure di stagione, alimenti concreti per le voci generiche (`concreti`), nome del piatto (`componi`).
 - `js/spesa.js`: liste. `js/stato.js`: salvataggio, unico file da cambiare per la sincronizzazione. `js/app.js`: interfaccia.
 
 ## Interfaccia
@@ -35,6 +36,14 @@ Web app in JavaScript senza dipendenze ne' build. Interfaccia e codice in italia
 - `giorno: null` vale per tutti i giorni; una voce del giorno specifico ha la precedenza.
 - Le giornate si spostano intere (mai il singolo pasto), solo fra i giorni assegnati a quel piano.
 - Con piu' piani per la stessa persona vale la frequenza piu' stretta; i piani senza menu (sole regole) valgono sempre.
+
+## Abbinamenti
+- Molti piani veri sono soli elenchi (un carboidrato, un secondo, "verdura"). Il menu li combina con criteri di cucina, non nutrizionali: non cambiano quantita', frequenze o allergie, che pesano molto di piu' in `PESI`.
+- Una voce generica ("verdura", "pesce", "carne magra", "frutta fresca") diventa un alimento preciso: stessa quantita' e stessi gruppi del piano, controllato per allergie e gusti, scritto in `voce.scelti`. Non e' una sostituzione (`fuoriPiano` e' falso) ma nella finestra si dice che l'alimento lo propone l'app. La voce generica resta in fondo alle scelte.
+- Il mese usato per la stagione e' salvato in `menu.mese`.
+- Nomi di componente "opzione N" sono alternative scritte male: `unisciOpzioni` le riunisce all'importazione (e nei piani gia' salvati) e lo segnala nei dubbi.
+- "pasto libero" non e' un alimento: si conta con i pasti fuori casa ed e' sempre una nota.
+- `generaMenu` deve restare sotto i 3-4 secondi con due piani da 150 alimenti: `costoPersona` usa contatori riusati apposta.
 
 ## Prove
 - Prima di ogni commit: `npm run versione` se e' cambiato un file dell'app, poi `npm test` e `npm run test:pagina`.

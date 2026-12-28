@@ -7,7 +7,7 @@ Web app per telefono. Dai piani alimentari già scritti da un professionista pro
 ## Uso
 1. **Persone**: nome, allergie, preferenze. Poi "Carica un piano": copia la richiesta, incollala in una chat di Claude con il PDF o la foto (senza dati anagrafici), apri nell'app il file che ti prepara (o incolla la risposta) e confrontala con l'originale.
 2. **Eventi**: cene fuori, ospiti, feste e cose da comprare.
-3. **Menu**: crea la proposta; scegli il giorno dalla striscia in alto e tocca un piatto per vedere le alternative con i loro valori nutrizionali.
+3. **Menu**: crea la proposta; se il piano elenca solo alimenti sciolti, l'app li abbina in piatti e sceglie verdura e frutta di stagione. Scegli il giorno dalla striscia in alto e tocca un piatto per vedere le alternative con i loro valori nutrizionali.
 4. **Spesa**: scorte del mese, lista settimanale e liste dei freschi nei giorni scelti (di base ogni 3 giorni).
 
 I dati restano sul dispositivo. Dopo la prima apertura funziona anche senza rete.

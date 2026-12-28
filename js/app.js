@@ -2,6 +2,7 @@ import { carica, salva, vuoto, normalizza, nuovoId, eChiave } from './stato.js';
 import { leggiRisposta, validaPiano, RICHIESTA, GIORNI, PASTI, NOMI_PASTI } from './formato.js';
 import { ALLERGENI, REPARTI, POSTI } from './alimenti.js';
 import { generaMenu, verifica, firma, alternative, cottureUnite, lunediDi, aggiungiGiorni, saltato, eventiDi, fuoriPiano, pianiDi } from './motore.js';
+import { componi, conIlResto } from './abbinamenti.js';
 import { calcolaSpesa, formatta, quantita, quanto, presa } from './spesa.js';
 import { testoDifferenza, rilevante, differenza, apporto } from './confronto.js';
 import { PRODOTTI, FONTE_MC, ALLERGENI_MC, MENU_RAPIDI } from './mcdonalds.js';
@@ -79,8 +80,11 @@ const titolo = v => {
   const t = !v.scambi.length ? v.nome : v.ingredienti.map(i => i.alimento).filter(n => !/^(olio|sale)\b/i.test(n)).join(', ') || v.nome;
   return t[0].toUpperCase() + t.slice(1);
 };
+/** Nome del piatto di una persona, se il pasto e' fatto di alimenti sciolti ("Quinoa con ceci e zucca"). */
+const piattoDi = (m, g, pasto, id) => (pasto === 'pranzo' || pasto === 'cena' ? componi((m.giorni[g]?.[id]?.voci || []).filter(v => v.pasto === pasto)) : null);
+const daScelta = v => (v.scelti?.length ? h('span', { class: 'tenue' }, `Il piano dice "${[...new Set(v.scelti.map(s => s.da))].join('", "')}": l'alimento lo propone l'app`) : null);
 /** Ingredienti da scrivere sotto il titolo: niente se direbbero solo la stessa cosa. */
-const sotto = v => { const t = descrivi(v); return t.toLowerCase() === titolo(v).toLowerCase() ? '' : t; };
+const sotto = v => { const t = v.ingredienti.length === 1 && v.ingredienti[0].alimento.toLowerCase() === titolo(v).toLowerCase() ? quanto(v.ingredienti[0]).replaceAll(' ', '\u00a0') : descrivi(v); return t.toLowerCase() === titolo(v).toLowerCase() ? '' : t; };
 const manca = (...v) => {
   const senza = v.flatMap(x => x.ingredienti).filter(i => !apporto(i)), nomi = l => [...new Set(l.map(i => i.alimento))].join(', ');
   const q = nomi(senza.filter(i => i.qta == null)), n = nomi(senza.filter(i => i.qta != null)), t = [q && `quantità non indicata per: ${q}`, n && `manca il valore di: ${n}`].filter(Boolean);
@@ -144,10 +148,12 @@ function vistaGiorno(m, g, segni) {
   return h('section', { class: 'giorno', id: 'giorno' + g }, h('div', { class: 'testa' }, h('h2', {}, `${GIORNI[g]} ${dataBreve(data)}`, data === oggi() ? h('span', { class: 'pillola' }, 'Oggi') : null), bottone('Tutta la settimana', () => { giorno = { ...giorno, tutti: true }; disegna(); scrollTo(0, 0); }, 'leggero')),
     eventiDelGiorno(g), pasti.length ? pasti : h('p', { class: 'scheda' }, 'Il piano non prevede pasti per questo giorno.'));
 }
+/** Nella vista della settimana bastano i nomi, senza numero dell'opzione e precisazioni fra parentesi. */
+const breve = t => { const s = t.replace(/^opzione\s*\d+\s*:\s*/i, '').replace(/\s*\([^)]*\)/g, '') || t; return s[0].toUpperCase() + s.slice(1); };
 function vistaCompatta(m, g) {
   const data = aggiungiGiorni(settimana, g);
   return h('button', { type: 'button', class: 'scheda compatto' + (data === oggi() ? ' oggi' : ''), onclick: () => vaiGiorno(g) }, h('b', {}, `${GIORNI[g]} ${dataBreve(data)}`), eventiDelGiorno(g), PASTI.map(pasto => {
-    const { piatti, fuori } = piattiDi(m, g, pasto), nomi = [...fuori.map(x => `${x.p.nome} fuori`), ...piatti.map(x => (x.v.scoperto ? 'da scegliere' : titolo(x.v)))];
+    const { piatti, fuori } = piattiDi(m, g, pasto), nomi = [...fuori.map(x => `${x.p.nome} fuori`), ...gruppiDi(m, g, pasto, piatti).flatMap((x, _, tutti) => (x.nome && tutti.length > 1 ? `${[...x.persone].join(', ')}: ${x.nome}` : x.nome) ?? x.piatti.map(y => (y.v.scoperto ? 'da scegliere' : breve(titolo(y.v)))))];
     return nomi.length ? h('span', { class: 'pasto' }, h('span', { class: 'tenue' }, NOMI_PASTI[pasto]), h('span', {}, nomi.join(', '))) : null;
   }));
 }
@@ -167,10 +173,21 @@ function piattiDi(m, g, pasto) {
   }
   return { piatti: [...piatti.values()], fuori };
 }
+/** Chi ha lo stesso piatto composto sta insieme; i pasti senza un nome unico restano come elenco di voci. */
+function gruppiDi(m, g, pasto, piatti) {
+  const gruppi = new Map();
+  for (const { chi } of piatti) for (const c of chi) {
+    const nome = piattoDi(m, g, pasto, c.p.id); if (!gruppi.has(nome)) gruppi.set(nome, { nome, persone: new Set(), piatti: [] });
+    const gr = gruppi.get(nome), gia = gr.piatti.find(x => x.chi0 === chi); gr.persone.add(c.p.nome);
+    if (gia) gia.chi.push(c); else gr.piatti.push({ chi0: chi, v: c.v, chi: [c] });
+  }
+  for (const gr of gruppi.values()) gr.piatti.sort((a, b) => a.chi[0].i - b.chi[0].i); // nell'ordine del piano: primo, secondo, contorno
+  return [...gruppi.values()];
+}
 function vistaPasto(m, g, pasto, segni) {
   const { piatti, fuori } = piattiDi(m, g, pasto);
   if (!piatti.length && !fuori.length) return null;
-  const di = (nomi, testo) => (stato.persone.length > 1 ? h('span', { class: 'di' }, nomi.join(', ') + (testo ? ': ' : '')) : null), segniDi = c => segni.get(`${g}|${c.p.id}|${c.i}`) || [];
+  const di = (nomi, testo, uno) => (stato.persone.length > 1 && !uno ? h('span', { class: 'di' }, nomi.join(', ') + (testo ? ': ' : '')) : null), segniDi = c => segni.get(`${g}|${c.p.id}|${c.i}`) || [];
   // Stesse quantita' e niente da segnalare: una riga sola per piu' persone.
   const unite = chi => { const r = []; for (const c of chi) { const testo = c.v.scoperto ? 'il piano prevede solo piatti con ' + c.v.motivi.join(', ') : sotto(c.v), sola = 'differenza' in c.v || c.v.scoperto || segniDi(c).length > 0, uguale = !sola && r.find(x => !x.sola && x.testo === testo); if (uguale) uguale.nomi.push(c.p.nome); else r.push({ c, testo, sola, nomi: [c.p.nome] }); } return r; };
   return h('div', { class: 'scheda' }, h('div', { class: 'testa' }, h('h3', {}, NOMI_PASTI[pasto]), pasto === 'pranzo' && g < 5 && piatti.length ? bottone("Pranzo da McDonald's", () => finestraRapida(g), 'leggero') : null),
@@ -179,9 +196,9 @@ function vistaPasto(m, g, pasto, segni) {
       return h('button', { type: 'button', class: 'piatto', onclick: () => finestraMc(e, p, pasto, voci) }, h('b', {}, `Fuori: ${p.nome}`),
         r.length ? [h('span', { class: 'tenue' }, "McDonald's: " + r.map(([x, n]) => (n > 1 ? n + ' ' : '') + x.nome).join(', ')), confrontoMc(ordine, voci)] : h('span', { class: 'tenue' }, "Vai da McDonald's? Tocca per scegliere cosa mangi"));
     }),
-    piatti.map(({ v, chi }) => h('button', { type: 'button', class: 'piatto', onclick: () => finestraPiatto(m, g, chi) },
+    gruppiDi(m, g, pasto, piatti).map(gr => h('div', gr.nome ? { class: 'composto' } : {}, gr.nome ? h('h4', {}, gr.nome, stato.persone.length > 1 ? h('span', { class: 'tenue' }, [...gr.persone].join(', ')) : null) : null, gr.piatti.map(({ v, chi }) => h('button', { type: 'button', class: 'piatto', onclick: () => finestraPiatto(m, g, chi) },
       h('b', {}, v.scoperto ? 'Da scegliere' : titolo(v)), etichetta(v),
-      unite(chi).map(({ c, testo, nomi }) => [testo || stato.persone.length > 1 ? h('span', { class: 'tenue' }, di(nomi, testo), testo) : null, confronto(c.v), segniDi(c).map(a => h('span', { class: 'segno' + (a.grave && !a.rimedio ? ' grave' : '') }, `${a.rimedio ? 'Suggerimento' : a.grave ? 'Da sistemare' : 'Da sapere'}: ${a.segno}`))]))));
+      unite(chi).map(({ c, testo, nomi }) => [testo || (stato.persone.length > 1 && gr.persone.size !== 1) ? h('span', { class: 'tenue' }, di(nomi, testo, gr.nome && gr.persone.size === 1), testo) : null, confronto(c.v), segniDi(c).map(a => h('span', { class: 'segno' + (a.grave && !a.rimedio ? ' grave' : '') }, `${a.rimedio ? 'Suggerimento' : a.grave ? 'Da sistemare' : 'Da sapere'}: ${a.segno}`))]))))));
 }
 const eventoFuori = (g, pasto, id) => eventiDi(stato, settimana, g, pasto, id).find(e => e.tipo === 'fuori');
 const testoValori = v => `${v[0]} kcal, proteine ${v[1]} g, carboidrati ${v[2]} g, grassi ${v[3]} g`;
@@ -238,8 +255,9 @@ function finestraPiatto(m, g, chi) {
   apri(h('h2', {}, `Cambia: ${GIORNI[g].toLowerCase()}, ${NOMI_PASTI[chi[0].v.pasto].toLowerCase()}`), chi.map(({ p, i, v }) => {
     const ora = JSON.stringify(v), visti = new Set([ora]);
     const alt = [v, ...alternative(stato, m, g, p.id, i).filter(a => { const k = JSON.stringify(a); return !visti.has(k) && visti.add(k); })].filter(a => !a.scoperto);
+    const resto = m.giorni[g][p.id].voci.filter((x, n) => n !== i && x.pasto === v.pasto), bene = a => { const n = v.pasto === 'pranzo' || v.pasto === 'cena' ? conIlResto(a, resto) : 0; return n ? h('span', { class: n > 0 ? 'bene' : 'tenue' }, n > 0 ? 'Sta bene con il resto del pasto' : 'Abbinamento insolito con il resto del pasto') : null; };
     const riga = a => h('button', { type: 'button', class: 'piatto' + (a === v ? ' attuale' : ''), disabled: a === v, onclick: () => { m.giorni[g][p.id].voci[i] = a; chiudi(); registra(); messaggio('Piatto cambiato: ' + titolo(a)); } },
-      h('b', {}, titolo(a) + (a === v ? ' (scelta attuale)' : '')), etichetta(a), sotto(a) ? h('span', { class: 'tenue' }, sotto(a)) : null, valoriDi(a, a === v || v.scoperto ? null : v), confronto(a));
+      h('b', {}, titolo(a) + (a === v ? ' (scelta attuale)' : '')), a === v ? daScelta(a) : bene(a), etichetta(a), sotto(a) ? h('span', { class: 'tenue' }, sotto(a)) : null, valoriDi(a, a === v || v.scoperto ? null : v), confronto(a));
     return h('section', { class: 'scheda' }, stato.persone.length > 1 ? h('h2', {}, p.nome) : null, alt.length < 2 ? h('p', { class: 'tenue' }, 'Il piano non prevede alternative compatibili per questo pasto.') : null,
       alt.slice(0, 10).map(riga), alt.length > 10 ? h('details', {}, h('summary', {}, `Altre ${alt.length - 10} scelte`), alt.slice(10).map(riga)) : null);
   }), h('p', { class: 'tenue' }, `Confronti calcolati su valori medi, per alimenti crudi o secchi. Fonte: ${FONTE}. Le singole marche possono differire. Le proposte non sostituiscono il parere di chi ha scritto il piano.`), h('div', { class: 'azioni' }, annulla()));

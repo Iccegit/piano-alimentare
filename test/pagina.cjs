@@ -85,6 +85,15 @@ const PORTA = 8137, URL_ = `http://localhost:${PORTA}/`, FOTO = process.env.FOTO
       await giorno(2); await rapido([], 'Chickenburger'); await p.getByText("Scegli chi va da McDonald's").waitFor(); await foto('rapido-chi'); await btn('Chiudi').click(); await rapido(['Anna', 'Marco'], 'Chickenburger'); await fuori('Anna').waitFor(); await fuori('Marco').waitFor(); assert.equal(await p.getByText('Da sistemare').count(), 0); assert.equal(await p.locator('#giorni .grave').count(), 0); await foto('rapido-due');
       await fuori('Anna').click(); await btn('Torna al piatto del piano').click(); assert.equal(await fuori('Anna').count(), 0); await fuori('Marco').waitFor();
     });
+    await passo('piano di soli elenchi: piatti composti, ogni alimento si cambia da solo', async () => {
+      await scheda('Persone'); await btn('Cancella tutto').click(); await btn('Aggiungi una persona').first().click(); await p.getByLabel('Nome o soprannome').fill('Lia'); await btn('Salva').click();
+      const v = (pasto, componente, ...x) => ({ pasto, componente, opzioni: x.map(([n, q, g]) => ({ nome: n, ingredienti: [{ alimento: n, qta: q, unita: 'g', gruppi: [g] }] })) });
+      const menu = ['pranzo', 'cena'].flatMap(q => [v(q, 'primo', ['riso', 70, 'cereali'], ['pasta', 70, 'cereali'], ['pane', 60, 'cereali']), v(q, 'secondo', ['pesce', 150, 'pesce'], ['legumi secchi', 50, 'legumi'], ['uovo', 120, 'uova']), v(q, 'contorno', ['verdura', 200, 'verdura']), v(q, 'condimento', ['olio extravergine', 10, 'grassi'])]);
+      await btn('Carica un piano').click(); await p.getByLabel('Risposta di Claude').fill(JSON.stringify({ menu })); await btn('Controlla').click(); await p.getByLabel(/Ho confrontato/).check(); await btn('Salva il piano').click();
+      await scheda('Menu'); await btn('Crea il menu').click(); await giorno(0); const piatti = p.locator('.composto'); assert.equal(await piatti.count(), 2); const prima = await piatti.first().locator('h4').innerText(); assert.match(prima, / con .+ e /); assert.equal(await piatti.first().locator('.piatto').count(), 4);
+      await foto('composto'); await piatti.first().locator('.piatto').nth(1).click(); await p.locator('dialog').getByText('Sta bene con il resto del pasto').first().waitFor(); await foto('composto-scelte'); await p.locator('dialog .piatto:not([disabled])').first().click();
+      assert.notEqual(await piatti.first().locator('h4').innerText(), prima); await btn('Tutta la settimana').click(); assert.match(await p.locator('.compatto').first().innerText(), / con .+ e /);
+    });
     assert.deepEqual(errori, []); console.log('Tutto superato');
   } catch (e) { console.error('FALLITO', e, errori); process.exitCode = 1; } finally { srv.kill(); await b.close(); }
 })();

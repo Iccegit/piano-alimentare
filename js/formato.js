@@ -46,6 +46,27 @@ function alimento(a, dove, errori) {
 }
 const alimenti = (v, dove, errori) => lista(v).map(a => alimento(a, dove, errori)).filter(Boolean);
 
+const OPZIONE = /^(opzione|alternativa|scelta)\s*(\d+|[a-z])\b/i;
+/** "Opzione 1 - cereali", "opzione 1 - aggiunta", "opzione 2" scritti come componenti sono alternative: altrimenti si mangerebbero tutte insieme. */
+function unisciOpzioni(menu, dubbi) {
+  for (const primo of menu.filter(m => OPZIONE.test(m.componente))) {
+    if (!menu.includes(primo)) continue;
+    const parti = menu.filter(m => m.giorno === primo.giorno && m.pasto === primo.pasto && OPZIONE.test(m.componente)), gruppi = new Map();
+    for (const m of parti) { const k = m.componente.match(OPZIONE)[0]; gruppi.set(k, [...(gruppi.get(k) || []), m]); }
+    const opzioni = [];
+    for (const [k, comp] of gruppi) {
+      let insieme = [{ nome: '', ingredienti: [] }];
+      for (const m of comp) insieme = insieme.flatMap(a => m.opzioni.map(o => ({ nome: a.nome ? `${a.nome}, ${o.nome[0].toLowerCase() + o.nome.slice(1)}` : o.nome, ingredienti: [...a.ingredienti, ...o.ingredienti] }))).slice(0, 200);
+      opzioni.push(...insieme.map(o => ({ ...o, nome: OPZIONE.test(o.nome) ? o.nome : `${k[0].toUpperCase() + k.slice(1)}: ${o.nome[0].toLowerCase() + o.nome.slice(1)}` })));
+    }
+    const altra = menu.find(m => m.giorno === primo.giorno && m.pasto === primo.pasto && m.componente === 'principale');
+    const nuovo = { giorno: primo.giorno, pasto: primo.pasto, componente: 'principale', opzioni: [...opzioni, ...(altra?.opzioni || [])] };
+    menu.splice(menu.indexOf(primo), 1, nuovo);
+    for (const m of [...parti, altra]) { const i = menu.indexOf(m); if (i >= 0) menu.splice(i, 1); }
+    dubbi.push(`${NOMI_PASTI[primo.pasto]}: le voci "${parti.map(m => m.componente).join('", "')}" erano da mangiare insieme. Le ho trattate come alternative: ogni giorno se ne sceglie una. Controlla che sia così nel piano.`);
+  }
+}
+
 /** Restituisce { piano, errori }. Il piano si puo' usare solo se `errori` e' vuoto. */
 export function validaPiano(d) {
   const errori = [];
@@ -65,6 +86,7 @@ export function validaPiano(d) {
     const gia = menu.find(m => m.giorno === g && m.pasto === p && m.componente === componente);
     if (gia) gia.opzioni.push(...opzioni); else menu.push({ giorno: g, pasto: p, componente, opzioni });
   }
+  const dubbi = testi(d.dubbi); unisciOpzioni(menu, dubbi);
   const scambi = lista(d.scambi).map((s, i) => {
     const dove = `Scambi, tabella ${i + 1}`;
     const a = alimenti(s?.alimenti, dove, errori);
@@ -80,7 +102,7 @@ export function validaPiano(d) {
     return { gruppo, min, max, pasti: lista(f?.pasti).map(p => pasto(p, dove, errori)).filter(Boolean) };
   });
   if (!menu.length && !scambi.length && !frequenze.length) errori.push('Il piano è vuoto');
-  return { errori, piano: { nome: testo(d.nome, 80) || 'Piano', ciclico: d.ciclico === true, menu, scambi, frequenze, note: testi(d.note), dubbi: testi(d.dubbi) } };
+  return { errori, piano: { nome: testo(d.nome, 80) || 'Piano', ciclico: d.ciclico === true, menu, scambi, frequenze, note: testi(d.note), dubbi } };
 }
 
 /** Legge la risposta incollata dalla chat, anche con testo o recinti di codice attorno. */
@@ -109,10 +131,12 @@ CAMPI
   - "giorno": lun, mar, mer, gio, ven, sab, dom. Usa null se la voce vale per tutti i giorni. Se il piano dice "Giorno 1, 2, 3..." usa lun, mar, mer... e metti "ciclico": true se le giornate vanno ripetute a rotazione.
   - "pasto": colazione, spuntino (mattina), pranzo, merenda (pomeriggio), cena, dopocena.
   - "componente": le voci con componenti diversi si mangiano INSIEME nello stesso pasto (es. "primo", "secondo", "contorno", "pane", "frutta"). Se il pasto è un piatto unico usa "principale".
+  - ATTENZIONE: "Opzione 1", "Opzione 2", "Opzione 3" sono alternative, non componenti. Mettile tutte nelle "opzioni" di UNA sola voce con componente "principale". Se dentro un'opzione ci sono scelte ("fiocchi di avena oppure cornflakes"), scrivi l'opzione con il primo alimento e metti gli altri in una tabella di "scambi" valida per quel pasto.
   - "opzioni": le ALTERNATIVE tra cui se ne sceglie una sola.
+  - Se il piano dà solo elenchi (un carboidrato, un secondo, una verdura a scelta) usa i componenti "primo", "secondo", "contorno" e "condimento", con un'opzione per alimento. Se scrive solo la categoria ("carne magra", "pesce", "verdura") riporta la categoria con quel nome.
   - Alimenti che vanno insieme nella stessa opzione stanno in "ingredienti".
 - "scambi": tabelle di equivalenza. Ogni alimento con la sua quantità equivalente, null se il piano non la indica. "pasti" solo se la tabella vale per certi pasti, altrimenti [].
-- "frequenze": volte a settimana per gruppo. "min" e "max" interi, null se non indicati. "pasti" solo se specificato, altrimenti []. Le frequenze giornaliere vanno in "note".
+- "frequenze": volte a settimana per gruppo. "min" e "max" interi, null se non indicati. "pasti" solo se specificato, altrimenti []. Le frequenze giornaliere vanno in "note". Il pasto libero va qui come gruppo "pasto libero".
 - Per ogni alimento, anche negli scambi:
   - "alimento": nome al singolare, breve e sempre uguale in tutto il file (es. "pasta", "petto di pollo").
   - "unita": g, ml, pz oppure la misura scritta nel piano (es. cucchiaio).

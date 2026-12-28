@@ -6,7 +6,7 @@ import { DA_DEFINIRE } from './sostituti.js';
 import { PASTI } from './formato.js';
 
 const num = n => String(Math.round(n * 100) / 100).replace('.', ',');
-const PLURALI = { tazza: 'tazze', tazzina: 'tazzine', cucchiaio: 'cucchiai', cucchiaino: 'cucchiaini', bicchiere: 'bicchieri', fetta: 'fette', fettina: 'fettine', vasetto: 'vasetti', manciata: 'manciate', scatoletta: 'scatolette', confezione: 'confezioni', porzione: 'porzioni', quadratino: 'quadratini', foglia: 'foglie' };
+const PLURALI = { tazza: 'tazze', tazzina: 'tazzine', cucchiaio: 'cucchiai', cucchiaino: 'cucchiaini', bicchiere: 'bicchieri', fetta: 'fette', fettina: 'fettine', vasetto: 'vasetti', manciata: 'manciate', 'cucchiaino raso': 'cucchiaini rasi', 'cucchiaio raso': 'cucchiai rasi', scatoletta: 'scatolette', confezione: 'confezioni', porzione: 'porzioni', quadratino: 'quadratini', foglia: 'foglie' };
 export function formatta(q, u) {
   if (q == null) return u === DA_DEFINIRE ? 'quantità da definire' : 'q.b.';
   if (u === 'g' && q >= 1000) return num(q / 1000) + ' kg';
@@ -28,6 +28,8 @@ export function quantita(voce, scorta = false) {
     if (u === 'pz') return formatta(su(q, 1), u);
     return !pesa ? (q === 1 && u === 'porzioni' ? '1 porzione' : formatta(q, u)) : q < 20 ? `poco (${formatta(q, u)})` : formatta(su(q, 10), u);
   });
+  const pesi = parti.filter(x => x !== '1 confezione'); // una parte del piano senza peso e una con: il peso e' il minimo
+  if (scorta && pesi.length && pesi.length < parti.length) return `almeno ${pesi.join(' + ')}`;
   return [...new Set(parti)].join(' + ') || (scorta ? '1 confezione' : voce.daDefinire ? 'da definire' : 'q.b.');
 }
 /** Nomi diversi dello stesso prodotto vanno su una riga sola. */
