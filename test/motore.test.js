@@ -8,7 +8,7 @@ import { ALLERGENI, appartiene, divieti, ingredienteVietato, nomeVietato, repart
 import { chiave } from '../js/testo.js';
 import { normalizza, vuoto } from '../js/stato.js';
 import { valori, differenza, apporto, testoDifferenza, rilevante } from '../js/confronto.js';
-import { proposte } from '../js/sostituti.js';
+import { proposte, DA_DEFINIRE } from '../js/sostituti.js';
 import { TABELLA } from '../js/nutrienti.js';
 import { PRODOTTI, MENU_RAPIDI } from '../js/mcdonalds.js';
 import { totale, nonAdatto, previsto, righe } from '../js/fuori.js';
@@ -354,4 +354,50 @@ test('date e backup', () => {
 test('tempo: quattro persone sotto 5 secondi', () => {
   const s = base(); s.persone.push(persona('C', 'p3'), persona('D', 'p4')); s.piani.push({ ...s.piani[0], id: 'p3', personaId: 'C' }, { ...s.piani[1], id: 'p4', personaId: 'D' });
   const t = Date.now(), m = generaMenu(s, S, 1); console.log('ms', Date.now() - t); assert.ok(Date.now() - t < 5000); assert.deepEqual(gravi(s, m), []);
+});
+
+// ---------- quantita' indicative ----------
+const F = await import('../js/fabbisogno.js'), T = await import('../js/tabelle.js');
+const ANNO = new Date().getFullYear(), chi = (eta, x = {}) => ({ id: 'z', sesso: 'f', nascita: ANNO - eta, attivita: 'normale', ...x });
+const cibo = (alimento, gruppi = [], x = {}) => ({ alimento, qta: null, unita: '', gruppi, allergeni: [], ...x });
+/** Una settimana con pranzo e cena senza quantita'. */
+const settimanaLibera = (x = {}) => Array.from({ length: 7 }, () => ({ z: { voci: ['pranzo', 'cena'].map(pasto => ({ pasto, ingredienti: [cibo('pasta', [], x), cibo('petto di pollo', ['carne bianca'], x), cibo('spinaci', ['verdura'], x)] })) } }));
+
+test('fabbisogno: valori della tabella EFSA, null se manca un dato o eta\' fuori tabella', () => {
+  assert.equal(Math.round(F.fabbisogno(chi(35))), Math.round(8.7 * T.KCAL_PER_MJ)); assert.equal(Math.round(F.fabbisogno(chi(17, { sesso: 'm', attivita: 'sportiva' }))), Math.round(13.8 * T.KCAL_PER_MJ));
+  assert.equal(F.fabbisogno(chi(15, { attivita: 'sedentaria' })), F.fabbisogno(chi(15)), 'fra 10 e 17 anni EFSA non ha il livello sedentario');
+  for (const p of [chi(35, { sesso: undefined }), chi(35, { attivita: undefined }), chi(35, { nascita: undefined }), chi(3), chi(85)]) assert.equal(F.fabbisogno(p), null);
+  for (const s of ['m', 'f']) for (let e = 4; e <= 79; e++) assert.equal(T.ENERGIA[s].filter(([da, a]) => e >= da && e <= a).length, 1);
+});
+test('obiettivo: riduce solo agli adulti e mai sotto 1500 kcal; aumentare vale per tutti', () => {
+  const k = p => Math.round(F.traguardo(p) - F.fabbisogno(p));
+  assert.equal(k(chi(35, { obiettivo: 'dimagrire' })), -300); assert.equal(k(chi(35, { obiettivo: 'mantenere' })), 0); assert.equal(k(chi(35, { obiettivo: 'aumentare' })), 300);
+  assert.equal(Math.round(F.traguardo(chi(75, { attivita: 'sedentaria', obiettivo: 'dimagrire' }))), 1500);
+  for (const eta of [8, 14, 17, 18]) assert.equal(k(chi(eta, { obiettivo: 'dimagrire' })), 0);
+});
+test('stima: solo dove il piano tace, con porzioni per eta\'', () => {
+  const p = chi(35), q = (i, x = p, pasto = 'pranzo') => F.stima(i, x, pasto);
+  assert.deepEqual(q(cibo('pasta')), { qta: 80, unita: 'g' }); assert.deepEqual(q(cibo('pasta'), chi(8)), { qta: 70, unita: 'g' }); assert.deepEqual(q(cibo('merluzzo', ['pesce']), chi(15)), { qta: 150, unita: 'g' });
+  assert.equal(q(cibo('pasta', [], { qta: 60, unita: 'g' })), null); assert.equal(q(cibo('pasta', [], { unita: DA_DEFINIRE })), null); assert.equal(q(cibo('pasta'), { id: 'z' }), null);
+  assert.equal(q(cibo('farina di riso')), null); assert.equal(q(cibo('latte di riso')), null); assert.equal(q(cibo('gnocchi di patate'), chi(8)), null, 'il CREA non la indica per i bambini');
+  assert.equal(q(cibo('ricotta', ['formaggi freschi', 'formaggi']), p, 'merenda').qta, 50, 'mezza porzione negli spuntini');
+  assert.equal(q(cibo('limone', ['frutta'])), null); assert.match(quanto({ ...cibo('ceci', ['legumi']), ...q(cibo('ceci', ['legumi'])), stimata: true }), /^circa 150 g \(ammollati o in scatola\)$/); assert.equal(q(cibo('ceci secchi', ['legumi'])).qta, 50);
+  assert.equal(q(cibo('cornflakes di mais')).qta, 30); assert.equal(q(cibo('uova', ['uova'])).unita, 'pz');
+});
+test('calibra: la settimana si avvicina al fabbisogno, entro i limiti e senza togliere ai minorenni', () => {
+  const g = settimanaLibera(), adulto = F.calibra(g, chi(35)), ragazza = F.calibra(g, chi(15));
+  assert.ok(adulto.carbo > 1 && adulto.carbo <= 1.6 && adulto.proteina < adulto.carbo && adulto.media < F.fabbisogno(chi(35)));
+  assert.ok(ragazza.carbo >= 1);
+  const ricca = g.map(d => ({ z: { voci: [...d.z.voci, { pasto: 'merenda', ingredienti: [cibo('mandorle', [], { qta: 400, unita: 'g' })] }] } }));
+  assert.equal(F.calibra(ricca, chi(15)).carbo, 1); assert.equal(F.calibra(ricca, chi(35)).carbo, 0.8);
+  assert.equal(F.calibra(settimanaLibera({ qta: 30, unita: 'g' }), chi(35)).media, null, 'se il piano scrive le quantita\' non si compensa nulla');
+  assert.equal(F.calibra(g, { id: 'z' }).carbo, 1);
+});
+test('stime nella spesa: "circa" solo dove serve; il menu non cambia e il profilo resta nel backup', () => {
+  const s = conElenchi(); s.piani[0].menu.push({ giorno: null, pasto: 'merenda', componente: 'principale', opzioni: [{ nome: 'Pane', ingredienti: [cibo('pane')] }] });
+  const prima = firma(s, S), m = generaMenu(s, S, 1), pane = () => calcolaSpesa(s, S, m).flatMap(l => l.voci).filter(v => v.nome === 'pane').map(v => quantita(v)).join();
+  assert.doesNotMatch(pane(), /circa/); Object.assign(s.persone[0], { sesso: 'm', nascita: ANNO - 40, attivita: 'normale', obiettivo: 'mantenere' });
+  assert.match(pane(), /circa \d+/); assert.equal(firma(s, S), prima);
+  const n = normalizza(JSON.parse(JSON.stringify(s))).persone[0]; assert.deepEqual([n.sesso, n.nascita, n.attivita, n.obiettivo], ['m', ANNO - 40, 'normale', 'mantenere']);
+  const cattivo = normalizza({ ...JSON.parse(JSON.stringify(s)), persone: [{ ...s.persone[0], sesso: 'constructor', nascita: '1980', attivita: 'x', obiettivo: 3 }] }).persone[0]; assert.ok(!('sesso' in cattivo) && !('nascita' in cattivo) && !('attivita' in cattivo) && !('obiettivo' in cattivo));
 });

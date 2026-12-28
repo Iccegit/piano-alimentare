@@ -46,6 +46,14 @@ Web app in JavaScript senza dipendenze ne' build. Interfaccia e codice in italia
 - "pasto libero" non e' un alimento: si conta con i pasti fuori casa ed e' sempre una nota.
 - `generaMenu` deve restare sotto i 3-4 secondi con due piani da 150 alimenti: `costoPersona` usa contatori riusati apposta.
 
+## Quantita' indicative (`js/fabbisogno.js`, `js/tabelle.js`)
+- Solo per gli ingredienti senza quantita' nel piano, e solo se la persona ha sesso, anno di nascita e attivita'. Se il piano scrive una quantita' vale quella. A schermo hanno sempre "circa".
+- Fonti, copiate a mano dai documenti ufficiali: energia EFSA (tabella riassuntiva, PAL 1.4/1.6/1.8), porzioni CREA Linee guida 2018 (tabelle 9.1, 9.2 per eta', 9.3). Mai valori a memoria.
+- `calibra`: le porzioni standard da sole restano sotto il fabbisogno, quindi carboidrati e secondi si scostano (x0,75-1,6; i secondi la meta') finche' la media della settimana arriva a `traguardo`. Se il piano scrive la maggior parte delle quantita' non si tara nulla.
+- Scelte dell'app, non delle fonti: obiettivo +/-300 kcal, minimo 1500 kcal, limiti di `calibra`, `SIMILE` (alimento simile quando manca il dato, solo per il conto).
+- Minorenni: mai sotto la porzione CREA della loro eta', "dimagrire" non riduce nulla, niente calorie a schermo. Non togliere queste protezioni.
+- Il menu non dipende da questi dati (esclusi da `firma`).
+
 ## Prove
 - Prima di ogni commit: `npm run versione` se e' cambiato un file dell'app, poi `npm test` e `npm run test:pagina`.
 

@@ -94,6 +94,15 @@ const PORTA = 8137, URL_ = `http://localhost:${PORTA}/`, FOTO = process.env.FOTO
       await foto('composto'); await piatti.first().locator('.piatto').nth(1).click(); await p.locator('dialog').getByText('Sta bene con il resto del pasto').first().waitFor(); await foto('composto-scelte'); await p.locator('dialog .piatto:not([disabled])').first().click();
       assert.notEqual(await piatti.first().locator('h4').innerText(), prima); await btn('Tutta la settimana').click(); assert.match(await p.locator('.compatto').first().innerText(), / con .+ e /);
     });
+    await passo('piano senza quantita\': con il profilo compaiono quantita\' indicative; a un minorenne niente calorie', async () => {
+      await scheda('Persone'); await btn('Cancella tutto').click(); await btn('Aggiungi una persona').first().click(); await p.getByLabel('Nome o soprannome').fill('Lia'); await btn('Salva').click();
+      const v = (pasto, componente, n, g) => ({ pasto, componente, opzioni: [{ nome: n, ingredienti: [{ alimento: n, qta: null, unita: '', gruppi: [g] }] }] });
+      await btn('Carica un piano').click(); await p.getByLabel('Risposta di Claude').fill(JSON.stringify({ menu: ['pranzo', 'cena'].flatMap(q => [v(q, 'primo', 'pasta', 'cereali'), v(q, 'secondo', 'petto di pollo', 'carne bianca'), v(q, 'contorno', 'spinaci', 'verdura')]) })); await btn('Controlla').click(); await p.getByLabel(/Ho confrontato/).check(); await btn('Salva il piano').click();
+      await scheda('Menu'); await btn('Crea il menu').click(); await giorno(0); const menu = p.locator('#vista'); assert.doesNotMatch(await menu.innerText(), /circa\s\d/);
+      const profilo = async eta => { await scheda('Persone'); await btn('Modifica').click(); await p.getByLabel('Sesso').selectOption('f'); await p.getByLabel('Anno di nascita').fill(String(new Date().getFullYear() - eta)); await p.getByLabel('Stile di vita').selectOption('sportiva'); await p.getByLabel('Obiettivo del piano').selectOption('dimagrire'); await foto('profilo'); await btn('Salva').click(); return menu.innerText(); };
+      assert.match(await profilo(35), /kcal al giorno/); const ragazza = await profilo(15); assert.doesNotMatch(ragazza, /kcal/); assert.match(ragazza, /non riduce mai le porzioni/);
+      await scheda('Menu'); assert.match(await menu.innerText(), /circa\s\d+\sg/); await scheda('Spesa'); assert.match(await menu.innerText(), /circa\s[\d,]+\sk?g/);
+    });
     assert.deepEqual(errori, []); console.log('Tutto superato');
   } catch (e) { console.error('FALLITO', e, errori); process.exitCode = 1; } finally { srv.kill(); await b.close(); }
 })();

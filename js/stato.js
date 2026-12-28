@@ -1,6 +1,7 @@
 // Dati dell'app sul dispositivo. Nella fase 2 solo questo file parlera' con Firestore.
 import { validaPiano } from './formato.js';
 import { ALLERGENI, POSTI } from './alimenti.js';
+import { SESSI, ATTIVITA, OBIETTIVI } from './fabbisogno.js';
 const CHIAVE = 'piano-alimentare';
 export const nuovoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 export const vuoto = () => ({ v: 1, persone: [], piani: [], eventi: [], menu: {}, spuntati: {}, extra: [], posti: {}, scorte: {}, giorniFreschi: [0, 3, 6] });
@@ -16,11 +17,14 @@ function ordini(x) {
   return Object.keys(o).length ? { ordini: o } : {};
 }
 
+/** Dati facoltativi per stimare le quantita': presenti solo se validi. */
+export const profilo = p => ({ ...(Object.hasOwn(SESSI, p.sesso) ? { sesso: p.sesso } : {}), ...(Number.isInteger(p.nascita) && p.nascita > 1900 && p.nascita < 2200 ? { nascita: p.nascita } : {}), ...(Object.hasOwn(ATTIVITA, p.attivita) ? { attivita: p.attivita } : {}), ...(Object.hasOwn(OBIETTIVI, p.obiettivo) ? { obiettivo: p.obiettivo } : {}) });
+
 /** Controlla e ripulisce dati salvati o di un backup; lancia un errore se non sono utilizzabili. */
 export function normalizza(d) {
   if (ogg(d).v !== 1 || !Array.isArray(d.persone) || !Array.isArray(d.piani)) throw new Error('Il file non è un backup di questa app');
   const s = vuoto();
-  s.persone = d.persone.filter(p => p && typeof p.id === 'string').map(p => ({ id: p.id, nome: String(p.nome || 'Senza nome'), allergeni: testi(p.allergeni).filter(a => Object.hasOwn(ALLERGENI, a)), altreAllergie: testi(p.altreAllergie), piace: testi(p.piace), nonPiace: testi(p.nonPiace), pianoPerGiorno: Array.from({ length: 7 }, (_, i) => (typeof p.pianoPerGiorno?.[i] === 'string' ? p.pianoPerGiorno[i] : null)) }));
+  s.persone = d.persone.filter(p => p && typeof p.id === 'string').map(p => ({ id: p.id, nome: String(p.nome || 'Senza nome'), allergeni: testi(p.allergeni).filter(a => Object.hasOwn(ALLERGENI, a)), altreAllergie: testi(p.altreAllergie), piace: testi(p.piace), nonPiace: testi(p.nonPiace), pianoPerGiorno: Array.from({ length: 7 }, (_, i) => (typeof p.pianoPerGiorno?.[i] === 'string' ? p.pianoPerGiorno[i] : null)), ...profilo(p) }));
   const ids = new Set(s.persone.map(p => p.id));
   for (const p of d.piani) {
     const { piano, errori } = validaPiano({ ...p, menu: arr(p?.menu).map(m => ({ ...m, giorno: typeof m?.giorno === 'number' ? ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'][m.giorno] : null })) });
