@@ -151,7 +151,7 @@ function finestraPiatto(m, g, chi) {
       h('b', {}, titolo(a) + (a === v ? ' (scelta attuale)' : '')), etichetta(a), h('span', { class: 'tenue' }, descrivi(a)), confronto(a));
     return h('section', { class: 'scheda' }, h('h2', {}, p.nome), alt.length < 2 ? h('p', { class: 'tenue' }, 'Il piano non prevede alternative compatibili per questo pasto.') : null,
       alt.slice(0, 10).map(riga), alt.length > 10 ? h('details', {}, h('summary', {}, `Altre ${alt.length - 10} scelte`), alt.slice(10).map(riga)) : null);
-  }), h('p', { class: 'tenue' }, `Confronti calcolati su valori medi ${FONTE} per alimenti crudi o secchi. Prodotti italiani e marche possono differire. Le proposte non sostituiscono il parere di chi ha scritto il piano.`), h('div', { class: 'azioni' }, annulla()));
+  }), h('p', { class: 'tenue' }, `Confronti calcolati su valori medi, per alimenti crudi o secchi. Fonte: ${FONTE}. Le singole marche possono differire. Le proposte non sostituiscono il parere di chi ha scritto il piano.`), h('div', { class: 'azioni' }, annulla()));
 }
 
 // ---------- Spesa ----------

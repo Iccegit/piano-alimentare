@@ -1,0 +1,209 @@
+121410 merluzzo;nasello
+121490 bastoncini di pesce;bastoncini di merluzzo
+122400 salmone
+122410 salmone affumicato
+123610 tonno sott'olio;tonno all'olio
+123500 tonno fresco
+124000 trota
+123000 sgombro
+120010 acciughe;alici
+120020 acciughe sott'olio;alici sott'olio
+122800 sardine
+121720 orata
+123200 branzino;spigola
+123100 sogliola
+127100 calamari;totano
+127150 polpo
+127160 seppia
+127120 cozze
+127170 vongole
+128100 gamberi;gamberetti
+106500 pollo;petto di pollo
+106610 sovracoscia di pollo;coscia di pollo
+106850 tacchino;fesa di tacchino;petto di tacchino
+107010 coniglio
+101160 manzo;manzo magro;bovino magro;vitellone
+101170 filetto di manzo;filetto di bovino
+101520 vitello
+105210 maiale;lonza di maiale;lonza
+103020 cavallo
+104030 agnello
+110400 prosciutto cotto
+110401 prosciutto cotto sgrassato;prosciutto cotto magro
+110510 prosciutto crudo
+110511 prosciutto crudo sgrassato;prosciutto crudo magro
+110020 bresaola
+110800 speck
+110200 mortadella
+110640 salame
+110710 salsiccia
+110900 wurstel
+181100 uovo
+182010 albume
+183010 tuorlo
+164820 mozzarella
+164810 mozzarella di bufala
+166820 ricotta
+166000 parmigiano
+162410 grana
+162000 feta
+166100 provolone
+162020 fontina
+166060 pecorino
+160890 crescenza
+167250 stracchino
+166850 robiola
+167200 scamorza
+162400 gorgonzola
+161610 emmental;emmenthal
+164800 mascarpone
+170010 fiocchi di latte;fiocchi di formaggio
+162050 formaggio spalmabile
+170510 formaggio spalmabile light
+135010 latte;latte intero
+135020 latte parzialmente scremato
+135030 latte scremato
+130010 latte di capra
+150010 yogurt;yogurt bianco;yogurt intero
+152000 yogurt magro;yogurt scremato
+150030 yogurt greco 0;yogurt greco magro
+150020 yogurt greco
+150500 yogurt alla frutta
+509010 bevanda di soia;latte di soia
+509030 yogurt di soia
+004000 ceci secchi
+004010 ceci in scatola;ceci lessati
+004500 lenticchie secche
+004510 lenticchie in scatola;lenticchie lessate
+004200 cannellini secchi
+004210 cannellini in scatola;cannellini lessati
+004120 borlotti secchi
+004130 borlotti in scatola;borlotti lessati;fagioli in scatola;fagioli lessati
+004100 fagioli secchi
+004700 piselli;piselli freschi
+004730 piselli surgelati
+004720 piselli in scatola
+004400 fave fresche
+004410 fave secche
+004600 lupini
+004310 fagiolini
+000800 pasta;spaghetti;penne;fusilli;rigatoni;pasta di semola
+000850 pasta integrale
+000870 pasta all'uovo secca
+006590 gnocchi;gnocchi di patate
+000100 riso;riso bianco
+000130 riso basmati
+000120 riso parboiled
+000140 riso venere
+000110 riso integrale
+000020 farro
+000090 orzo;orzo perlato
+000096 quinoa
+000045 cous cous;couscous
+000050 grano saraceno
+000080 miglio
+000220 farina 00;farina bianca
+000240 farina integrale
+000260 farina di mais
+000270 farina di riso
+003030 fiocchi d'avena;avena
+003020 fiocchi di mais;corn flakes
+003040 muesli
+006500 patata
+000530 pane;pane bianco
+000550 pane integrale
+000540 pane semintegrale
+000510 pane di segale
+000570 pangrattato
+001020 cracker;crackers
+001030 cracker integrali;crackers integrali
+001500 fette biscottate
+001510 fette biscottate integrali
+002000 grissini
+000950 biscotti secchi
+000900 biscotti frollini;frollini
+008540 mandorle
+008570 noci
+008550 nocciole
+008600 pistacchi
+008610 anacardi
+008500 arachidi
+008590 pinoli
+009010 burro di arachidi
+009210 olio;olio extravergine;olio d'oliva
+190010 burro
+204500 marmellata;confettura
+210010 miele
+201500 zucchero
+203020 cioccolato fondente
+203010 cioccolato al latte
+203500 crema di nocciole;crema spalmabile alle nocciole
+508010 cacao amaro
+007120 mela
+007260 pera
+007510 banana
+008000 arancia
+007570 kiwi
+007730 fragole
+007280 pesca
+007330 pesca noce;nettarina
+007000 albicocche
+007030 albicocche secche
+007380 uva
+007230 melone
+007040 anguria;cocomero
+007460 ananas
+007760 mirtilli
+007740 lamponi
+007340 prugne
+007370 prugne secche
+007710 ciliegie
+008060 mandarini
+008020 clementine
+008070 pompelmo
+007090 cachi;kaki
+007050 fichi
+007070 fichi secchi
+007630 datteri
+007100 melagrana;melograno
+007590 mango
+007490 avocado
+005730 zucchina
+005150 carota
+005700 spinaci
+005710 spinaci surgelati
+005320 finocchio
+005410 insalata;lattuga
+005460 rucola
+006600 pomodoro
+006650 pomodorini
+006670 passata di pomodoro
+006680 pomodori pelati;pelati
+005500 melanzana
+005600 peperone
+005110 broccoli
+005090 cime di rapa;broccoletti di rapa
+005160 cavolfiore
+005170 cavoletti di bruxelles;cavolini di bruxelles
+005200 cavolo;cavolo cappuccio
+005210 verza;cavolo verza
+005050 asparagi
+005120 carciofi
+005220 cetriolo
+005440 radicchio
+005230 cicoria
+005250 indivia belga
+005400 indivia
+006000 funghi;champignon
+006030 funghi porcini;porcini
+005300 cipolla
+005650 porri
+005680 sedano
+005670 ravanelli
+005720 zucca
+005080 bietole
+005060 barbabietola
+008800 olive
+PC0001 pizza margherita
+PC0048 lasagna;lasagne
+PC0042 parmigiana di melanzane

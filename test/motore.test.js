@@ -8,6 +8,7 @@ import { chiave } from '../js/testo.js';
 import { normalizza, vuoto } from '../js/stato.js';
 import { valori, differenza, apporto, testoDifferenza, rilevante } from '../js/confronto.js';
 import { proposte } from '../js/sostituti.js';
+import { TABELLA } from '../js/nutrienti.js';
 import { PRODOTTI } from '../js/mcdonalds.js';
 import { totale, nonAdatto, previsto, righe } from '../js/fuori.js';
 import { PIANO_GIORNI, PIANO_OPZIONI } from '../js/esempio.js';
@@ -170,22 +171,31 @@ test('scorte: quantita\' mensili comprabili, olio su una riga sola', () => {
 });
 test('dati della prima versione ancora leggibili', () => { const { posti, scorte, ...v } = vuoto(); assert.deepEqual(normalizza({ ...v, freschi: { ris: true } }).posti, { ris: 'freschi' }); });
 test('valori: solo quando il nome corrisponde davvero', () => {
-  assert.deepEqual(valori('Filetto di merluzzo'), valori('merluzzo')); assert.equal(valori('petto di pollo')[1], 22.5); assert.equal(valori('pasta integrale')[0], 352); assert.ok(valori('latte senza lattosio')); assert.ok(valori('pane senza glutine')); assert.ok(valori('mele'));
+  assert.deepEqual(valori('Filetto di merluzzo'), valori('merluzzo')); assert.equal(valori('petto di pollo')[1], 23.3); assert.equal(valori('pasta integrale')[0], 330); assert.ok(valori('latte senza lattosio')); assert.ok(valori('pane senza glutine')); assert.ok(valori('mele'));
   assert.notDeepEqual(valori('latte di soia'), valori('latte')); assert.notDeepEqual(valori('yogurt greco'), valori('yogurt'));
-  for (const n of ['zuppa di ceci', 'torta di mele', 'ceci', 'riso cotto', 'salmone affumicato', 'pasta di legumi', 'biscotti senza glutine', 'yogurt alla frutta', 'cracker senza glutine', 'farina di riso', 'pomodori secchi', 'yogurt di soia']) assert.equal(valori(n), null, n);
+  for (const n of ['zuppa di ceci', 'torta di mele', 'ceci', 'riso cotto', 'pasta di legumi', 'biscotti senza glutine', 'cracker senza glutine', 'farina di ceci', 'pomodori secchi']) assert.equal(valori(n), null, n);
+});
+test('tabella: ogni nome porta alla sua riga e i valori sono coerenti', () => {
+  assert.ok(TABELLA.length > 200);
+  for (const [alias, ...v] of TABELLA) {
+    for (const a of alias) assert.deepEqual(valori(a), v, a);
+    // Senza fibra le kcal possono superare il calcolo; il contrario solo per i fattori specifici dei semi oleosi.
+    const e = 4 * v[1] + 3.75 * v[2] + 9 * v[3]; assert.ok(e - v[0] <= 45 && v[0] - e <= 120, `${alias[0]}: ${v[0]} contro ${Math.round(e)}`);
+  }
+  assert.notDeepEqual(valori('fiocchi di latte'), valori('latte')); assert.notDeepEqual(valori('prosciutto cotto sgrassato'), valori('prosciutto cotto')); assert.equal(valori('prosciutto'), null);
 });
 test('confronto: conta solo cio\' che cambia, null se manca un dato', () => {
   const m = ing('merluzzo', { qta: 200 }), x = ing('barretta');
-  assert.deepEqual(differenza([m, x], [ing('salmone', { qta: 200 }), x]), [252, 5, 0, 25]); assert.equal(differenza([m], [x]), null); assert.deepEqual(differenza([m, x], [x]), [-164, -36, 0, -1]);
-  assert.deepEqual(apporto({ alimento: 'uova', qta: 2, unita: 'pz' }).map(Math.round), [143, 13, 1, 10]);
+  assert.deepEqual(differenza([m, x], [ing('salmone', { qta: 200 }), x]), [228, 3, 2, 23]); assert.equal(differenza([m], [x]), null); assert.deepEqual(differenza([m, x], [x]), [-142, -34, 0, -1]);
+  assert.deepEqual(apporto({ alimento: 'uova', qta: 2, unita: 'pz' }).map(Math.round), [128, 12, 0, 9]);
   assert.ok(rilevante([252, 5, 0, 25])); assert.match(testoDifferenza([252, 5, 0, 25]), /rilevante: \+252 kcal/); assert.match(testoDifferenza(null), /non disponibile/);
 });
 test('proposte: quantita\' su proteine o carboidrati, calorie limitate, le piu\' vicine prima', () => {
   const p = proposte(ing('merluzzo', { qta: 200 }), divieti(persona('x', null, { allergeni: ['pesce'] })));
-  assert.match(p[0].ing.alimento, /pollo|tacchino/); assert.equal(p.find(v => v.ing.alimento === 'petto di pollo').ing.qta, 160);
-  for (const v of p) assert.ok(apporto(v.ing)[0] <= 164 * 1.5 + 20, v.ing.alimento);
+  assert.match(p[0].ing.alimento, /pollo|tacchino/); assert.equal(p.find(v => v.ing.alimento === 'petto di pollo').ing.qta, 145);
+  for (const v of p) assert.ok(apporto(v.ing)[0] <= 142 * 1.5 + 20, v.ing.alimento);
   const r = proposte(ing('riso', { qta: 80 }), divieti(persona('x', null, { altreAllergie: ['riso'] })));
-  assert.equal(r.find(v => v.ing.alimento === 'pasta').ing.qta, 85);
+  assert.equal(r.find(v => v.ing.alimento === 'pasta').ing.qta, 90);
   const ignoto = proposte(ing('pesce misto', { qta: 200, gruppi: ['pesce'] }), divieti(persona('x', null, { allergeni: ['pesce'] })));
   assert.ok(ignoto.every(v => v.ing.qta == null)); assert.equal(formatta(null, ignoto[0].ing.unita), 'quantità da definire');
 });
@@ -200,7 +210,7 @@ test('McDonald\'s: totale, allergeni ignoti mai dati per buoni, firma invariata'
   assert.deepEqual(totale({ 'big-mac': 1, 'patatine-medie': 1, 'coca-cola-zero': 2, inesistente: 3 }), { v: [871, 31, 81, 45], sale: 2.6 }); assert.equal(righe({ inesistente: 1 }).length, 0);
   assert.equal(nonAdatto(PRODOTTI[0], persona('x', null, { allergeni: ['latte'] })), null); assert.deepEqual(nonAdatto(PRODOTTI[0], persona('x', null)), []);
   assert.equal(nonAdatto({ ...PRODOTTI[0], allergeni: ['latte'] }, persona('x', null, { allergeni: ['lattosio'] })).length, 1);
-  assert.deepEqual(previsto([{ ingredienti: [ing('merluzzo', { qta: 200 }), ing('barretta')] }]), { v: [164, 36, 0, 1], mancano: ['barretta'] });
+  assert.deepEqual(previsto([{ ingredienti: [ing('merluzzo', { qta: 200 }), ing('barretta')] }]), { v: [142, 34, 0, 1], mancano: ['barretta'] });
   const s = base(); s.eventi = [{ id: 'e', nome: 'Mc', data: S, tipo: 'fuori', pasti: ['cena'], persone: [], ospiti: 0, comprare: [] }]; const f = firma(s, S);
   s.eventi[0].ordini = { 'Anna|cena': { 'big-mac': 1 } }; assert.equal(firma(s, S), f); assert.deepEqual(normalizza(JSON.parse(JSON.stringify(s))).eventi, s.eventi);
 });

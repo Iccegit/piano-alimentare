@@ -1,6 +1,7 @@
-// Genera js/nutrienti.js dai file originali USDA SR28 (ABBREV.txt e FOOD_DES.txt).
-// Uso: node strumenti/nutrienti.js CARTELLA_DATI
-// Fonte: US Department of Agriculture, Agricultural Research Service. USDA National Nutrient Database
+// Genera js/nutrienti.js dalle schede CREA (voci-crea.txt) e, per cio' che manca, dai file originali USDA SR28.
+// Uso: node strumenti/nutrienti.js CARTELLA_USDA SCHEDE_CREA
+// SCHEDE_CREA: le pagine https://www.alimentinutrizione.it/tabelle-nutrizionali/<codice> salvate come <codice>.html.
+// Fonte USDA (ABBREV.txt e FOOD_DES.txt): US Department of Agriculture, Agricultural Research Service. USDA National Nutrient Database
 // for Standard Reference, Release 28 (2015). Copia usata: pacchetto npm fda-nutrient-database 1.0.2.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -54,7 +55,6 @@ const VOCI = `
 14091 bevanda di mandorla;latte di mandorla
 14639 bevanda di riso;latte di riso
 16126 tofu
-16114 tempeh
 16056 ceci secchi
 16358 ceci in scatola;ceci lessati
 16069 lenticchie secche
@@ -150,19 +150,37 @@ const VOCI = `
 11147 bietole
 `.trim().split('\n').map(r => [r.slice(0, 5), r.slice(6).split(';')]);
 
-const cartella = process.argv[2], righe = f => readFileSync(join(cartella, f), 'latin1').split(/\r?\n/).filter(Boolean).map(r => r.split('^').map(x => x.replace(/^~|~$/g, '')));
-const nomi = new Map(righe('FOOD_DES.txt').map(r => [r[0], r[2]])), valori = new Map(righe('ABBREV.txt').map(r => [r[0], [r[3], r[4], r[7], r[5]]]));
-const out = VOCI.map(([id, alias]) => {
-  const v = valori.get(id), n = nomi.get(id);
-  if (!v || !n || v.some(x => x === '')) throw new Error('Dato mancante per ' + id);
-  return `  [${JSON.stringify(alias)}, ${v.map(x => +(+x).toFixed(1)).join(', ')}], // ${id} ${n}`;
+const [, , cartella, schede] = process.argv, qui = f => new URL(f, import.meta.url);
+const num = (x, dove) => { if (/^tr$/i.test(x ?? '')) return 0; const n = Number(x); if (x === '' || x == null || !Number.isFinite(n)) throw new Error('Dato mancante per ' + dove); return +n.toFixed(1); };
+
+// CREA: una pagina salvata per alimento, SCHEDE/<codice>.html.
+const testo = h => h.replace(/<[^>]+>/g, ' ').replace(/&#0*39;/g, "'").replace(/&agrave;/g, 'à').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+const crea = readFileSync(qui('voci-crea.txt'), 'utf8').trim().split('\n').map(r => {
+  const [id] = r.split(' ', 1), alias = r.slice(id.length + 1).split(';'), html = readFileSync(join(schede, id + '.html'), 'utf8');
+  const nome = testo(html.match(/<title>(.*?)<\/title>/s)[1]).replace('AlimentiNUTrizione - ', ''), celle = [...html.matchAll(/<tr[^>]*>(.*?)<\/tr>/gs)].map(t => [...t[1].matchAll(/<td[^>]*>(.*?)<\/td>/gs)].map(c => testo(c[1])));
+  // Colonne: nutriente, unita', valore per 100 g.
+  const v = ['Energia (kcal)', 'Proteine (g)', 'Carboidrati disponibili (g)', 'Lipidi (g)'].map(n => num(celle.find(c => c[0] === n)?.[2], `${id} ${nome}: ${n}`));
+  return { id, nome, alias, v, fonte: 'CREA' };
 });
-writeFileSync(new URL('../js/nutrienti.js', import.meta.url), `// GENERATO da strumenti/nutrienti.js: non modificare a mano.
-// Fonte: USDA National Nutrient Database for Standard Reference, Release 28 (2015), di pubblico dominio.
-// Per 100 g di parte edibile: kcal, proteine, carboidrati, grassi. Accanto: codice e nome USDA.
-export const FONTE = 'USDA SR28 (2015)';
+const presi = new Set(crea.flatMap(c => c.alias));
+
+const righe = f => readFileSync(join(cartella, f), 'latin1').split(/\r?\n/).filter(Boolean).map(r => r.split('^').map(x => x.replace(/^~|~$/g, '')));
+const nomi = new Map(righe('FOOD_DES.txt').map(r => [r[0], r[2]])), dati = new Map(righe('ABBREV.txt').map(r => [r[0], r]));
+const usda = VOCI.map(([id, alias]) => ({ id, alias: alias.filter(a => !presi.has(a)) })).filter(x => x.alias.length).map(({ id, alias }) => {
+  const r = dati.get(id), nome = nomi.get(id); if (!r || !nome) throw new Error('Alimento mancante: ' + id);
+  // USDA include la fibra nei carboidrati, CREA no: qui si toglie, per confrontare grandezze uguali.
+  const carb = Math.max(0, num(r[7], id) - num(r[8], id + ' fibra'));
+  return { id, nome, alias, v: [num(r[3], id), num(r[4], id), +carb.toFixed(1), num(r[5], id)], fonte: 'USDA' };
+});
+const out = [...crea, ...usda].map(x => `  [${JSON.stringify(x.alias)}, ${x.v.join(', ')}], // ${x.fonte} ${x.id} ${x.nome}`);
+writeFileSync(qui('../js/nutrienti.js'), `// GENERATO da strumenti/nutrienti.js: non modificare a mano.
+// Fonte principale: CREA Centro di ricerca Alimenti e Nutrizione, Tabelle di Composizione degli Alimenti,
+// aggiornamento 2019, https://www.alimentinutrizione.it (riproduzione con indicazione della fonte).
+// Dove CREA non ha la voce: USDA National Nutrient Database for Standard Reference, Release 28 (2015), pubblico dominio.
+// Per 100 g di parte edibile: kcal, proteine, carboidrati disponibili (senza fibra), grassi. Accanto: fonte, codice e nome originale.
+export const FONTE = 'CREA 2019 (alimentinutrizione.it) e, dove manca la voce, USDA SR28';
 export const TABELLA = [
 ${out.join('\n')}
 ];
 `);
-console.log(out.length, 'alimenti');
+console.log(crea.length, 'CREA,', usda.length, 'USDA');

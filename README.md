@@ -13,7 +13,7 @@ Web app per telefono. Dai piani alimentari già scritti da un professionista pro
 I dati restano sul dispositivo. Dopo la prima apertura funziona anche senza rete.
 
 ## Valori nutrizionali
-Il confronto delle alternative usa USDA National Nutrient Database for Standard Reference, Release 28 (2015), di pubblico dominio, incorporato nell'app. Sono valori medi di prodotti crudi o secchi: servono a orientarsi, non a prescrivere.
+Il confronto delle alternative usa le Tabelle di Composizione degli Alimenti del CREA Centro di ricerca Alimenti e Nutrizione, aggiornamento 2019 (https://www.alimentinutrizione.it, https://www.crea.gov.it/alimenti-e-nutrizione). Per le poche voci assenti usa USDA National Nutrient Database for Standard Reference, Release 28 (2015), di pubblico dominio. I dati sono incorporati nell'app; accanto a ogni voce di `js/nutrienti.js` ci sono fonte e codice. Sono valori medi di prodotti crudi o secchi: servono a orientarsi, non a prescrivere.
 
 Per i pasti da McDonald's (evento "Si mangia fuori") l'app usa i valori per porzione pubblicati su mcdonalds.it, con data di rilevazione in `js/mcdonalds.js`. Gli allergeni non sono inclusi. Progetto non affiliato a McDonald's.
 
