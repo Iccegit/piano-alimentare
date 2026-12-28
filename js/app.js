@@ -3,6 +3,8 @@ import { leggiRisposta, validaPiano, RICHIESTA, GIORNI, PASTI, NOMI_PASTI } from
 import { ALLERGENI, REPARTI, POSTI } from './alimenti.js';
 import { generaMenu, verifica, firma, alternative, cottureUnite, lunediDi, aggiungiGiorni, saltato, fuoriPiano, pianiDi } from './motore.js';
 import { calcolaSpesa, formatta, quantita, presa } from './spesa.js';
+import { testoDifferenza, rilevante } from './confronto.js';
+import { FONTE } from './nutrienti.js';
 import { PIANO_GIORNI, PIANO_OPZIONI } from './esempio.js';
 
 const $ = id => document.getElementById(id);
@@ -64,6 +66,7 @@ const titolo = v => {
   const t = v.ingredienti.map(i => i.alimento).filter(n => !/^(olio|sale)\b/i.test(n)).join(', ') || v.nome;
   return t[0].toUpperCase() + t.slice(1);
 };
+const confronto = v => (fuoriPiano(v) ? h('span', { class: v.differenza && rilevante(v.differenza) ? 'rilevante' : 'tenue' }, testoDifferenza(v.differenza)) : null);
 const etichetta = v => (fuoriPiano(v) ? h('span', { class: 'proposta' }, v.altroGiorno ? 'Proposta: piatto di un\'altra giornata del piano' + (v.scambi.length ? ', con ' + testoScambi(v) : '') : 'Proposta: ' + testoScambi(v)) : v.scambi.length ? h('span', { class: 'tenue' }, 'Scambio previsto dal piano: ' + testoScambi(v)) : null);
 
 function vistaMenu() {
@@ -79,7 +82,7 @@ function vistaMenu() {
     m.firma !== firma(stato, settimana) && h('div', { class: 'avviso grave' }, h('b', {}, 'Menu non aggiornato. '), 'Persone, piani o eventi sono cambiati dopo la creazione.', h('div', { class: 'azioni' }, bottone('Rigenera', () => crea(m.seme), 'primario'))),
     riquadro('grave', 'Da sistemare', avvisi.filter(a => a.grave).map(a => a.testo)),
     riquadro('', 'Da sapere', avvisi.filter(a => !a.grave).map(a => a.testo)),
-    proposte.length ? h('div', { class: 'avviso scelta' }, h('b', {}, 'Sostituzioni proposte'), h('ul', {}, proposte.map(([n, q]) => h('li', {}, `${n}: ${q === 1 ? '1 piatto adattato' : q + ' piatti adattati'} ad allergie e gusti`))), 'Tocca un piatto per scegliere un\'altra alternativa. Le quantità sostituite sono stimate: falle confermare da chi ha scritto il piano.') : null,
+    proposte.length ? h('div', { class: 'avviso scelta' }, h('b', {}, 'Sostituzioni proposte'), h('ul', {}, proposte.map(([n, q]) => h('li', {}, `${n}: ${q === 1 ? '1 piatto adattato' : q + ' piatti adattati'} ad allergie e gusti`))), 'Tocca un piatto per scegliere un\'altra alternativa. Le quantità sostituite sono calcolate su valori medi (' + FONTE + '), non prescritte: falle confermare da chi ha scritto il piano.') : null,
     GIORNI.map((nome, g) => {
       const data = aggiungiGiorni(settimana, g);
       return h('section', { class: 'scheda' + (data === oggi() ? ' oggi' : ''), id: 'giorno' + g }, h('h2', {}, `${nome} ${dataBreve(data)}`),
@@ -108,7 +111,7 @@ function vistaPasto(m, g, pasto) {
   return [h('h3', {}, NOMI_PASTI[pasto]), fuori.length ? h('p', { class: 'tenue' }, 'Fuori: ' + fuori.join(', ')) : null,
     [...piatti.values()].map(({ v, chi }) => h('button', { type: 'button', class: 'piatto', onclick: () => finestraPiatto(m, g, chi) },
       h('b', {}, v.scoperto ? 'Da scegliere' : titolo(v)), etichetta(v),
-      chi.map(c => h('span', { class: 'tenue' }, `${c.p.nome}: ${c.v.scoperto ? 'il piano prevede solo piatti con ' + c.v.motivi.join(', ') : descrivi(c.v)}`))))];
+      chi.map(c => [h('span', { class: 'tenue' }, `${c.p.nome}: ${c.v.scoperto ? 'il piano prevede solo piatti con ' + c.v.motivi.join(', ') : descrivi(c.v)}`), confronto(c.v)])))];
 }
 function finestraPiatto(m, g, chi) {
   if (m.firma !== firma(stato, settimana)) return messaggio('Prima rigenera il menu: i dati sono cambiati');
@@ -116,10 +119,10 @@ function finestraPiatto(m, g, chi) {
     const ora = JSON.stringify(v), visti = new Set([ora]);
     const alt = [v, ...alternative(stato, m, g, p.id, i).filter(a => { const k = JSON.stringify(a); return !visti.has(k) && visti.add(k); })].filter(a => !a.scoperto);
     const riga = a => h('button', { type: 'button', class: 'piatto', disabled: a === v, onclick: () => { m.giorni[g][p.id].voci[i] = a; chiudi(); registra(); } },
-      h('b', {}, titolo(a) + (a === v ? ' (scelta attuale)' : '')), etichetta(a), h('span', { class: 'tenue' }, descrivi(a)));
+      h('b', {}, titolo(a) + (a === v ? ' (scelta attuale)' : '')), etichetta(a), h('span', { class: 'tenue' }, descrivi(a)), confronto(a));
     return h('section', { class: 'scheda' }, h('h2', {}, p.nome), alt.length < 2 ? h('p', { class: 'tenue' }, 'Il piano non prevede alternative compatibili per questo pasto.') : null,
       alt.slice(0, 10).map(riga), alt.length > 10 ? h('details', {}, h('summary', {}, `Altre ${alt.length - 10} scelte`), alt.slice(10).map(riga)) : null);
-  }), h('div', { class: 'azioni' }, annulla()));
+  }), h('p', { class: 'tenue' }, `Confronti calcolati su valori medi ${FONTE} per alimenti crudi o secchi. Prodotti italiani e marche possono differire. Le proposte non sostituiscono il parere di chi ha scritto il piano.`), h('div', { class: 'azioni' }, annulla()));
 }
 
 // ---------- Spesa ----------

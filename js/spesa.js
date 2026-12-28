@@ -2,11 +2,12 @@
 import { chiave, contiene } from './testo.js';
 import { repartoDi, postoDi, REPARTI } from './alimenti.js';
 import { eventiDi, saltato, aggiungiGiorni } from './motore.js';
+import { DA_DEFINIRE } from './sostituti.js';
 import { PASTI } from './formato.js';
 
 const num = n => String(Math.round(n * 100) / 100).replace('.', ',');
 export function formatta(q, u) {
-  if (q == null) return 'q.b.';
+  if (q == null) return u === DA_DEFINIRE ? 'quantità da definire' : 'q.b.';
   if (u === 'g' && q >= 1000) return num(q / 1000) + ' kg';
   if (u === 'ml' && q >= 1000) return num(q / 1000) + ' l';
   return `${num(q)} ${u}`.trim();
@@ -24,7 +25,7 @@ export function quantita(voce, scorta = false) {
     if (u === 'pz') return formatta(su(q, 1), u);
     return !pesa ? formatta(q, u) : q < 20 ? `poco (${formatta(q, u)})` : formatta(su(q, 10), u);
   });
-  return [...new Set(parti)].join(' + ') || (scorta ? '1 confezione' : 'q.b.');
+  return [...new Set(parti)].join(' + ') || (scorta ? '1 confezione' : voce.daDefinire ? 'da definire' : 'q.b.');
 }
 /** Nomi diversi dello stesso prodotto vanno su una riga sola. */
 const prodotto = nome => (contiene(nome, 'olio') && (chiave(nome) === chiave('olio') || ['evo', 'extravergine', 'oliva'].some(x => contiene(nome, x))) ? 'olio extravergine' : nome);
@@ -42,6 +43,7 @@ export function calcolaSpesa(stato, settimana, menu) {
     const nome = prodotto(ing.alimento), k = chiave(nome), posto = postoDi({ ...ing, alimento: nome }, stato.posti);
     const lista = liste.find(x => x.tipo === posto && g >= x.dal && g <= x.al), v = lista.m.get(k) || { k, nome, reparto: repartoDi(ing), q: {} };
     if (ing.qta != null) v.q[ing.unita] = (v.q[ing.unita] || 0) + ing.qta * volte;
+    if (ing.unita === DA_DEFINIRE) v.daDefinire = true;
     lista.m.set(k, v);
   };
   for (let g = 0; g < 7; g++) for (const pasto of PASTI) {

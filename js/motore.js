@@ -2,6 +2,7 @@
 import { chiave, contiene } from './testo.js';
 import { divieti, ingredienteVietato, nomeVietato, appartiene, cucinabile } from './alimenti.js';
 import { proposte } from './sostituti.js';
+import { differenza } from './confronto.js';
 import { GIORNI, PASTI, NOMI_PASTI } from './formato.js';
 
 const PESI = { frequenza: 100, sgradito: 150, gradito: -3, scambio: 2, versione: 8, proposta: 14, altroGiorno: 12, senza: 30, insieme: -8, simile: -4, spostato: 1, ripetuto: 3, ripetutoMinore: 0.5, cucinaUnaVolta: -2 };
@@ -87,7 +88,7 @@ export function variantiDi(opzioni, scambi, persona, pasto) {
       if (!v.ingredienti.length) continue;
       // I gusti sul nome del piatto valgono solo se il piatto e' rimasto quello originale.
       const extra = v.scambi.length ? 0 : (persona.nonPiace || []).some(x => contiene(o.nome, x) && !v.ingredienti.some(i => piaciuto(i, x))) ? PESI.sgradito : 0;
-      tutte.push({ nome: o.nome, ...v, costo: v.costo + extra });
+      tutte.push({ nome: o.nome, ...v, originale: o.ingredienti, costo: v.costo + extra });
     }
   }
   return { varianti: tutte.sort((a, b) => a.costo - b.costo).slice(0, MAX_VARIANTI * 2), motivi: [...motivi] };
@@ -95,10 +96,11 @@ export function variantiDi(opzioni, scambi, persona, pasto) {
 /** Varianti di una voce del piano. Se nessuna va bene cosi' com'e', aggiunge lo stesso pasto delle altre giornate. */
 export function scelteVoce(piano, voce, scambi, persona) {
   const r = variantiDi(voce.opzioni, scambi, persona, voce.pasto);
+  const base = voce.opzioni[0].ingredienti;
   const pulita = v => v.scambi.every(s => !s.proposta) && v.costo < PESI.sgradito - 5;
   if (r.varianti.some(pulita)) return r;
   const altre = piano.menu.filter(m => m !== voce && m.pasto === voce.pasto && m.componente === voce.componente).flatMap(m => m.opzioni);
-  const extra = variantiDi(altre, scambi, persona, voce.pasto).varianti.filter(pulita).map(v => ({ ...v, altroGiorno: true, costo: v.costo + PESI.altroGiorno }));
+  const extra = variantiDi(altre, scambi, persona, voce.pasto).varianti.filter(pulita).map(v => ({ ...v, altroGiorno: true, originale: base, costo: v.costo + PESI.altroGiorno }));
   return { ...r, varianti: [...r.varianti, ...extra].sort((a, b) => a.costo - b.costo) };
 }
 const piaciuto = (ing, parola) => chiave(parola) !== '' && appartiene(ing, parola);
@@ -264,13 +266,15 @@ export function generaMenu(stato, settimana, seme = 1) {
   }))) };
 }
 export const voceMenu = (v, x) => (x
-  ? { pasto: v.pasto, componente: v.componente, nome: x.nome, ingredienti: x.ingredienti, scambi: x.scambi, ...(x.altroGiorno ? { altroGiorno: true } : {}) }
+  ? { pasto: v.pasto, componente: v.componente, nome: x.nome, ingredienti: x.ingredienti, scambi: x.scambi, ...(x.altroGiorno ? { altroGiorno: true } : {}),
+    // Confronto con cio' che il piano prevedeva: serve solo per le proposte fuori dal piano.
+    ...(fuoriPiano(x) ? { differenza: differenza(x.originale, x.ingredienti) } : {}) }
   : { pasto: v.pasto, componente: v.componente, scoperto: true, motivi: v.motivi, ingredienti: [], scambi: [] });
 
 /** Impronta dei dati usati: se cambia, il menu salvato non e' piu' aggiornato. */
 export function firma(stato, settimana) {
   const fine = aggiungiGiorni(settimana, 6);
-  const s = JSON.stringify([2, stato.persone, stato.piani, stato.eventi.filter(e => e.tipo === 'fuori' && e.data >= settimana && e.data <= fine)]);
+  const s = JSON.stringify([3, stato.persone, stato.piani, stato.eventi.filter(e => e.tipo === 'fuori' && e.data >= settimana && e.data <= fine)]);
   let h = 5381; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 33) ^ s.charCodeAt(i)) >>> 0;
   return h.toString(36);
 }

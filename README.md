@@ -12,5 +12,8 @@ Web app per telefono. Dai piani alimentari già scritti da un professionista pro
 
 I dati restano sul dispositivo. Dopo la prima apertura funziona anche senza rete.
 
+## Valori nutrizionali
+Il confronto delle alternative usa USDA National Nutrient Database for Standard Reference, Release 28 (2015), di pubblico dominio, incorporato nell'app. Sono valori medi di prodotti crudi o secchi: servono a orientarsi, non a prescrivere.
+
 ## Sviluppo
 Nessuna dipendenza e nessuna build. `npm run avvia` (http://localhost:8080), `npm test`, `npm run test:pagina` (richiede Playwright).

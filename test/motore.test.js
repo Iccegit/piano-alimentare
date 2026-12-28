@@ -6,6 +6,8 @@ import { calcolaSpesa, periodi, quantita, formatta, presa } from '../js/spesa.js
 import { divieti, ingredienteVietato, nomeVietato, repartoDi } from '../js/alimenti.js';
 import { chiave } from '../js/testo.js';
 import { normalizza, vuoto } from '../js/stato.js';
+import { valori, differenza, apporto, testoDifferenza, rilevante } from '../js/confronto.js';
+import { proposte } from '../js/sostituti.js';
 import { PIANO_GIORNI, PIANO_OPZIONI } from '../js/esempio.js';
 
 const S = '2027-01-04';
@@ -147,7 +149,9 @@ test('proposte per ogni allergene e per i gusti: mai vietate, mai pasti vuoti ne
   }
   const s = base({ nonPiace: ['pesce', 'zucchine'] }), m = generaMenu(s, S, 1);
   assert.ok(!tutti(m, 'Anna').some(v => v.ingredienti.some(i => /merluzzo|salmone|orata|zucchin/.test(i.alimento)))); assert.deepEqual(gravi(s, m), []);
-  const i = m.giorni[0].Anna.voci.findIndex(v => v.pasto === 'cena'); assert.ok(alternative(s, m, 0, 'Anna', i).length >= 3);
+  let viste = 0;
+  m.giorni.forEach((g, d) => g.Anna.voci.forEach((v, i) => { if (fuoriPiano(v)) { viste++; assert.ok(alternative(s, m, d, 'Anna', i).length >= 3); assert.ok('differenza' in v); } }));
+  assert.ok(viste >= 1);
 });
 test('lattosio: il senza lattosio va bene, per l\'allergia al latte no', () => {
   const y = ing('yogurt', { allergeni: ['latte'] }), nomi = p => variantiDi([{ nome: 'Yogurt', ingredienti: [y] }], [], persona('x', null, p), 'colazione').varianti.map(v => v.ingredienti[0].alimento);
@@ -163,6 +167,26 @@ test('scorte: quantita\' mensili comprabili, olio su una riga sola', () => {
   assert.equal(quantita(l[2].voci.find(v => v.nome === 'carota')), '100 g'); assert.equal(quantita(l[0].voci.find(v => v.nome === 'cipolla')), '2 pz');
 });
 test('dati della prima versione ancora leggibili', () => { const { posti, scorte, ...v } = vuoto(); assert.deepEqual(normalizza({ ...v, freschi: { ris: true } }).posti, { ris: 'freschi' }); });
+test('valori: solo quando il nome corrisponde davvero', () => {
+  assert.deepEqual(valori('Filetto di merluzzo'), valori('merluzzo')); assert.equal(valori('petto di pollo')[1], 22.5); assert.equal(valori('pasta integrale')[0], 352); assert.ok(valori('latte senza lattosio')); assert.ok(valori('pane senza glutine')); assert.ok(valori('mele'));
+  assert.notDeepEqual(valori('latte di soia'), valori('latte')); assert.notDeepEqual(valori('yogurt greco'), valori('yogurt'));
+  for (const n of ['zuppa di ceci', 'torta di mele', 'ceci', 'riso cotto', 'salmone affumicato', 'pasta di legumi', 'biscotti senza glutine', 'yogurt alla frutta', 'cracker senza glutine', 'farina di riso', 'pomodori secchi', 'yogurt di soia']) assert.equal(valori(n), null, n);
+});
+test('confronto: conta solo cio\' che cambia, null se manca un dato', () => {
+  const m = ing('merluzzo', { qta: 200 }), x = ing('barretta');
+  assert.deepEqual(differenza([m, x], [ing('salmone', { qta: 200 }), x]), [252, 5, 0, 25]); assert.equal(differenza([m], [x]), null); assert.deepEqual(differenza([m, x], [x]), [-164, -36, 0, -1]);
+  assert.deepEqual(apporto({ alimento: 'uova', qta: 2, unita: 'pz' }).map(Math.round), [143, 13, 1, 10]);
+  assert.ok(rilevante([252, 5, 0, 25])); assert.match(testoDifferenza([252, 5, 0, 25]), /rilevante: \+252 kcal/); assert.match(testoDifferenza(null), /non disponibile/);
+});
+test('proposte: quantita\' su proteine o carboidrati, calorie limitate, le piu\' vicine prima', () => {
+  const p = proposte(ing('merluzzo', { qta: 200 }), divieti(persona('x', null, { allergeni: ['pesce'] })));
+  assert.match(p[0].ing.alimento, /pollo|tacchino/); assert.equal(p.find(v => v.ing.alimento === 'petto di pollo').ing.qta, 160);
+  for (const v of p) assert.ok(apporto(v.ing)[0] <= 164 * 1.5 + 20, v.ing.alimento);
+  const r = proposte(ing('riso', { qta: 80 }), divieti(persona('x', null, { altreAllergie: ['riso'] })));
+  assert.equal(r.find(v => v.ing.alimento === 'pasta').ing.qta, 85);
+  const ignoto = proposte(ing('pesce misto', { qta: 200, gruppi: ['pesce'] }), divieti(persona('x', null, { allergeni: ['pesce'] })));
+  assert.ok(ignoto.every(v => v.ing.qta == null)); assert.equal(formatta(null, ignoto[0].ing.unita), 'quantità da definire');
+});
 test('date e backup', () => {
   assert.equal(lunediDi('2027-01-10'), S); assert.equal(lunediDi(S), S);
   const s = base(); s.menu[S] = generaMenu(s, S, 1);
