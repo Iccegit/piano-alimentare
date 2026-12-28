@@ -6,14 +6,15 @@ import { DA_DEFINIRE } from './sostituti.js';
 import { PASTI } from './formato.js';
 
 const num = n => String(Math.round(n * 100) / 100).replace('.', ',');
+const PLURALI = { tazza: 'tazze', tazzina: 'tazzine', cucchiaio: 'cucchiai', cucchiaino: 'cucchiaini', bicchiere: 'bicchieri', fetta: 'fette', fettina: 'fettine', vasetto: 'vasetti', manciata: 'manciate', scatoletta: 'scatolette', confezione: 'confezioni', porzione: 'porzioni', quadratino: 'quadratini', foglia: 'foglie' };
 export function formatta(q, u) {
   if (q == null) return u === DA_DEFINIRE ? 'quantità da definire' : 'q.b.';
   if (u === 'g' && q >= 1000) return num(q / 1000) + ' kg';
   if (u === 'ml' && q >= 1000) return num(q / 1000) + ' l';
-  return `${num(q)} ${u}`.trim();
+  return `${num(q)} ${q > 1 && Object.hasOwn(PLURALI, u) ? PLURALI[u] : u}`.trim();
 }
 /** Quantita' di un ingrediente nel menu. Se il piano non la indica resta vuota: non e' un "q.b." dell'app. */
-export const quanto = i => (i.qta == null ? (i.unita === DA_DEFINIRE ? formatta(null, i.unita) : '') : (i.qtaMin ? num(i.qtaMin) + '-' : '') + (i.qtaMin ? `${num(i.qta)} ${i.unita}` : formatta(i.qta, i.unita)));
+export const quanto = i => (i.qta == null ? (i.unita === DA_DEFINIRE ? formatta(null, i.unita) : '') : (i.qtaMin ? num(i.qtaMin) + '-' : '') + (i.qtaMin ? formatta(i.qta, i.unita).replace(/^\S+ k?[gl]$/, `${num(i.qta)} ${i.unita}`) : formatta(i.qta, i.unita)));
 const SETTIMANE_MESE = 30 / 7;
 const su = (q, passo) => Math.ceil(q / passo - 1e-9) * passo;
 /** Quantita' da comprare: arrotondata per eccesso, niente grammi o mezzi pezzi impossibili da trovare. */

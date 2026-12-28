@@ -120,9 +120,12 @@ const PER_REPARTO = [
   ['Frutta e verdura', l('verdura,verdure,frutta,frutto,ortaggi,insalata,lattuga,rucola,spinaci,bietole,zucchine,melanzane,peperoni,pomodori,pomodorini,carote,finocchi,cavolfiore,broccoli,cavolo,verza,zucca,asparagi,carciofi,fagiolini,piselli,cetrioli,radicchio,cicoria,funghi,patate,cipolla,aglio,porri,sedano,basilico,prezzemolo,mela,pera,banana,arancia,mandarini,kiwi,fragole,pesca,albicocche,uva,melone,anguria,ananas,limone,frutti bosco,mirtilli,avocado,prugne,ciliegie')],
   ['Bevande', l('acqua,the,te,tisana,succo,vino,birra,bevanda')],
 ];
+/** Nomi non in elenco: decide il gruppo scritto nel piano. */
+const PER_GRUPPO = [[/secc|cereal|legum|semi|condiment|oli/, 'Dispensa'], [/verdur|ortagg|frutta/, 'Frutta e verdura'], [/pesc|crostac|mollusc/, 'Pesce'], [/carn|salum|affettat/, 'Carne'], [/latt|yogurt|formagg|uov/, 'Latte, uova e formaggi'], [/pane/, 'Pane e forno'], [/bevand/, 'Bevande']];
 export function repartoDi(ing) {
   if (REPARTI.includes(ing.reparto)) return ing.reparto;
-  return PER_REPARTO.find(([, frasi]) => frasi.some(f => contiene(ing.alimento, f)))?.[0] || 'Altro';
+  return PER_REPARTO.find(([, frasi]) => frasi.some(f => contiene(ing.alimento, f)))?.[0]
+    || (ing.gruppi || []).map(g => PER_GRUPPO.find(([r]) => r.test(g.toLowerCase()))?.[1]).find(Boolean) || 'Altro';
 }
 const DUREVOLI = l('parmigiano,grana,pecorino,uova,burro,patate,cipolla,aglio,uht,lunga conservazione,yogurt');
 function frescoDi(ing) {

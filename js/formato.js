@@ -69,7 +69,6 @@ export function validaPiano(d) {
     const dove = `Scambi, tabella ${i + 1}`;
     const a = alimenti(s?.alimenti, dove, errori);
     if (a.length < 2) errori.push(`${dove}: servono almeno due alimenti`);
-    if (a.some(x => x.qta == null)) errori.push(`${dove}: ogni alimento deve avere la quantità`);
     return { nome: testo(s?.nome) || `Tabella ${i + 1}`, pasti: lista(s?.pasti).map(p => pasto(p, dove, errori)).filter(Boolean), alimenti: a };
   });
   const frequenze = lista(d.frequenze).map((f, i) => {
@@ -112,7 +111,7 @@ CAMPI
   - "componente": le voci con componenti diversi si mangiano INSIEME nello stesso pasto (es. "primo", "secondo", "contorno", "pane", "frutta"). Se il pasto è un piatto unico usa "principale".
   - "opzioni": le ALTERNATIVE tra cui se ne sceglie una sola.
   - Alimenti che vanno insieme nella stessa opzione stanno in "ingredienti".
-- "scambi": tabelle di equivalenza. Ogni alimento con la sua quantità equivalente. "pasti" solo se la tabella vale per certi pasti, altrimenti [].
+- "scambi": tabelle di equivalenza. Ogni alimento con la sua quantità equivalente, null se il piano non la indica. "pasti" solo se la tabella vale per certi pasti, altrimenti [].
 - "frequenze": volte a settimana per gruppo. "min" e "max" interi, null se non indicati. "pasti" solo se specificato, altrimenti []. Le frequenze giornaliere vanno in "note".
 - Per ogni alimento, anche negli scambi:
   - "alimento": nome al singolare, breve e sempre uguale in tutto il file (es. "pasta", "petto di pollo").

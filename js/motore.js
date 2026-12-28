@@ -1,7 +1,7 @@
 // Proposta di menu settimanale. Non inventa: sceglie solo fra opzioni e scambi scritti nei piani.
 import { chiave, contiene } from './testo.js';
 import { divieti, ingredienteVietato, nomeVietato, appartiene, cucinabile } from './alimenti.js';
-import { proposte } from './sostituti.js';
+import { proposte, DA_DEFINIRE } from './sostituti.js';
 import { differenza } from './confronto.js';
 import { GIORNI, PASTI, NOMI_PASTI } from './formato.js';
 
@@ -46,13 +46,19 @@ const arrotonda = (q, u) => ((u === 'g' || u === 'ml') && q >= 10 ? Math.round(q
 function candidati(ing, scambi, pasto, vietati, persona, altri) {
   const motivo = ingredienteVietato(ing, vietati);
   const out = motivo ? [] : [{ ing, da: null }];
-  if (ing.qta != null) for (const t of scambi) {
+  for (const t of scambi) {
     if (t.pasti.length && !t.pasti.includes(pasto)) continue;
-    const base = t.alimenti.find(a => chiave(a.alimento) === chiave(ing.alimento) && a.unita === ing.unita);
+    const base = t.alimenti.find(a => chiave(a.alimento) === chiave(ing.alimento) && (ing.qta == null || a.qta == null || a.unita === ing.unita));
     if (!base) continue;
     for (const a of t.alimenti) {
       if (chiave(a.alimento) === chiave(ing.alimento) || ingredienteVietato(a, vietati)) continue;
       if (out.some(c => chiave(c.ing.alimento) === chiave(a.alimento))) continue;
+      if (ing.qta == null || base.qta == null || a.qta == null) {
+        // Il piano ammette lo scambio ma non dice quanto: la quantita' non si inventa.
+        const { qtaMin, ...resto } = a, persa = ing.qta != null;
+        out.push({ ing: { ...resto, qta: null, unita: persa ? DA_DEFINIRE : '' }, da: ing.alimento, obbligato: !!motivo, ...(persa ? { costo: PESI.proposta } : {}) });
+        continue;
+      }
       out.push({ ing: { ...a, qta: arrotonda(a.qta * ing.qta / base.qta, a.unita), ...(a.qtaMin ? { qtaMin: arrotonda(a.qtaMin * ing.qta / base.qta, a.unita) } : {}) }, da: ing.alimento, obbligato: !!motivo });
     }
   }
@@ -91,7 +97,9 @@ export function variantiDi(opzioni, scambi, persona, pasto) {
       tutte.push({ nome: o.nome, ...v, originale: o.ingredienti, costo: v.costo + extra });
     }
   }
-  return { varianti: tutte.sort((a, b) => a.costo - b.costo).slice(0, MAX_VARIANTI * 2), motivi: [...motivi] };
+  // Lo stesso alimento puo' stare sia fra le opzioni sia in una tabella di scambio: resta la scelta piu' vicina al piano.
+  const viste = new Set(), chiaveDi = v => v.ingredienti.map(i => `${chiave(i.alimento)}|${i.qta}|${i.unita}`).sort().join('+');
+  return { varianti: tutte.sort((a, b) => a.costo - b.costo).filter(v => !viste.has(chiaveDi(v)) && viste.add(chiaveDi(v))).slice(0, MAX_VARIANTI * 2), motivi: [...motivi] };
 }
 /** Varianti di una voce del piano. Se nessuna va bene cosi' com'e', aggiunge lo stesso pasto delle altre giornate. */
 export function scelteVoce(piano, voce, scambi, persona) {

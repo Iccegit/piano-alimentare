@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { validaPiano, leggiRisposta, RICHIESTA, PASTI } from '../js/formato.js';
 import { generaMenu, verifica, lunediDi, aggiungiGiorni, frequenzeDi, alternative, cottureUnite, variantiDi, fuoriPiano, firma } from '../js/motore.js';
 import { calcolaSpesa, periodi, quantita, formatta, quanto, presa } from '../js/spesa.js';
-import { divieti, ingredienteVietato, nomeVietato, repartoDi } from '../js/alimenti.js';
+import { divieti, ingredienteVietato, nomeVietato, repartoDi, postoDi } from '../js/alimenti.js';
 import { chiave } from '../js/testo.js';
 import { normalizza, vuoto } from '../js/stato.js';
 import { valori, differenza, apporto, testoDifferenza, rilevante } from '../js/confronto.js';
@@ -252,6 +252,31 @@ test('piano senza quantita\' e con intervalli', () => {
   const s = base(); s.persone.length = 1; s.piani.length = 1; const senza = o => ({ ...o, ingredienti: o.ingredienti.map(q => ({ ...q, qta: null, unita: '' })) }); s.piani[0].menu = s.piani[0].menu.map(m => ({ ...m, opzioni: m.opzioni.map(senza) })); s.piani[0].scambi = [];
   const m = generaMenu(s, S, 1), usi = m.giorni.flatMap(g => g[s.persone[0].id].voci.flatMap(v => v.ingredienti)).filter(q => q.alimento === 'insalata').length, voci = calcolaSpesa(s, S, m).filter(l => l.tipo === 'freschi').flatMap(l => l.voci).filter(v => v.nome === 'insalata');
   assert.ok(usi > 0); assert.equal(voci.reduce((n, v) => n + v.q.porzioni, 0), usi); assert.ok(voci.every(v => /^(1 porzione|\d+ porzioni)$/.test(quantita(v)))); assert.deepEqual(gravi(s, m), []);
+});
+test('tabelle di scambio senza quantita\'', () => {
+  const al = (alimento, gruppo, qta = null, unita = '', allergeni = []) => ({ alimento, qta, unita, gruppi: [gruppo], allergeni }), sola = x => ({ nome: x.alimento, ingredienti: [x] });
+  const carni = [al('petto di pollo', 'carne bianca'), al('tacchino', 'carne bianca'), al('coniglio', 'carne bianca')], pesci = [al('merluzzo', 'pesce', null, '', ['pesce']), al('salmone', 'pesce', null, '', ['pesce'])];
+  const d = { nome: 'P', menu: [
+    { giorno: null, pasto: 'colazione', opzioni: [{ nome: 'Latte e avena', ingredienti: [al('latte parzialmente scremato', 'latte e yogurt', 1, 'tazza', ['latte']), al("fiocchi d'avena", 'cereali')] }] },
+    { giorno: null, pasto: 'pranzo', componente: 'primo', opzioni: [sola(al('pasta', 'cereali', 80, 'g', ['glutine']))] },
+    { giorno: null, pasto: 'cena', componente: 'secondo', opzioni: [...carni.slice(0, 2), ...pesci].map(sola) }],
+  scambi: [{ nome: 'Cereali', alimenti: [al('pasta', 'cereali', null, '', ['glutine']), al('riso', 'cereali')] }, { nome: 'Carni', alimenti: carni }, { nome: 'Pesci', alimenti: pesci }], frequenze: [{ gruppo: 'pesce', min: 2, max: 4 }] };
+  const { piano, errori } = validaPiano(d); assert.deepEqual(errori, []);
+  const fai = altro => { const s = base(altro); s.persone.length = 1; s.piani = [{ ...piano, id: 'p1', personaId: s.persone[0].id, spostabile: true }]; return s; }, id = fai().persone[0].id;
+  let s = fai(), m = generaMenu(s, S, 1); assert.deepEqual(verifica(s, S, m), []);
+  const cena = m.giorni[0][id].voci.findIndex(v => v.pasto === 'cena'), alt = alternative(s, m, 0, id, cena).map(v => v.ingredienti[0].alimento);
+  assert.equal(new Set(alt).size, alt.length, 'doppioni: ' + alt); assert.ok(alt.includes('coniglio')); // sta solo nella tabella
+  assert.ok(m.giorni.every(g => g[id].voci.find(v => v.pasto === 'pranzo').nome === 'pasta' && !g[id].voci.find(v => v.pasto === 'pranzo').scambi.length)); // non si perde una quantita' nota senza motivo
+  assert.equal(calcolaSpesa(s, S, m).flatMap(l => l.voci).filter(v => /latte/.test(v.nome)).reduce((n, v) => n + v.q.tazza, 0), 7); assert.equal(formatta(7, 'tazza'), '7 tazze'); assert.equal(formatta(1, 'tazza'), '1 tazza');
+  s = fai({ allergeni: ['glutine'] }); m = generaMenu(s, S, 1); assert.deepEqual(gravi(s, m), []);
+  const riso = m.giorni.map(g => g[id].voci.find(v => v.pasto === 'pranzo')); assert.ok(riso.every(v => !v.ingredienti.some(i => i.alimento === 'pasta')));
+  const daTabella = alternative(s, m, 0, id, m.giorni[0][id].voci.indexOf(riso[0])).find(v => v.ingredienti[0].alimento === 'riso' && !fuoriPiano(v)); assert.equal(quanto(daTabella.ingredienti[0]), 'quantità da definire');
+  assert.doesNotThrow(() => normalizza(JSON.parse(JSON.stringify(s))));
+});
+test('reparto dal gruppo quando il nome non e\' in elenco', () => {
+  const r = (alimento, gruppo) => { const i = { alimento, gruppi: [gruppo] }; return [repartoDi(i), postoDi(i)]; };
+  assert.deepEqual(r('finocchio', 'verdura'), ['Frutta e verdura', 'freschi']); assert.deepEqual(r('mango', 'frutta'), ['Frutta e verdura', 'freschi']); assert.deepEqual(r('miglio', 'cereali'), ['Dispensa', 'scorta']);
+  assert.deepEqual(r('macadamia', 'frutta secca'), ['Dispensa', 'scorta']); assert.equal(r('petto di pollo', 'verdura')[0], 'Carne'); assert.equal(r('xyz', 'boh')[0], 'Altro'); assert.equal(repartoDi({ alimento: 'xyz' }), 'Altro');
 });
 test('date e backup', () => {
   assert.equal(lunediDi('2027-01-10'), S); assert.equal(lunediDi(S), S);

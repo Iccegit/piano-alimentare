@@ -86,7 +86,7 @@ const manca = (...v) => {
   const q = nomi(senza.filter(i => i.qta == null)), n = nomi(senza.filter(i => i.qta != null)), t = [q && `quantità non indicata per: ${q}`, n && `manca il valore di: ${n}`].filter(Boolean);
   return t.length ? ` (${t.join('; ')})` : '';
 };
-const confronto = v => ('differenza' in v ? h('span', { class: v.differenza && rilevante(v.differenza) ? 'rilevante' : 'tenue' }, testoDifferenza(v.differenza) + (v.differenza ? '' : manca(v))) : null);
+const confronto = v => ('differenza' in v && (v.differenza || !v.ingredienti.some(i => i.qta == null && !i.unita)) ? h('span', { class: v.differenza && rilevante(v.differenza) ? 'rilevante' : 'tenue' }, testoDifferenza(v.differenza) + (v.differenza ? '' : manca(v))) : null);
 const etichetta = v => (fuoriPiano(v) ? h('span', { class: 'proposta' }, v.altroGiorno ? 'Proposta: piatto di un\'altra giornata del piano' + (v.scambi.length ? ', con ' + testoScambi(v) : '') : 'Proposta: ' + testoScambi(v)) : v.scambi.length ? h('span', { class: 'tenue' }, 'Scambio previsto dal piano: ' + testoScambi(v)) : null);
 
 const puntini = 'M5 12h.01M12 12h.01M19 12h.01';
