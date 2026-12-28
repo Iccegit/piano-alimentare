@@ -37,6 +37,14 @@ const PORTA = 8137, URL_ = `http://localhost:${PORTA}/`, FOTO = process.env.FOTO
       await p.getByText('Fuori: Lia').click(); await btn('Aggiungi Big Mac').click(); await p.locator('dialog').getByText('Allergeni non verificati').first().waitFor(); await p.locator('dialog').getByText('Totale: 544 kcal').waitFor(); assert.equal(await p.getByRole('link', { name: 'Tabella ufficiale degli allergeni' }).getAttribute('href'), 'https://www.mcdonalds.it/allergeni'); await foto('mc'); await btn('Salva').click();
       await p.getByText("McDonald's: Big Mac").waitFor(); assert.equal(await p.getByText('Menu non aggiornato').count(), 0); await p.getByText('Fuori: Lia').scrollIntoViewIfNeeded(); await foto('mc-menu');
     });
+    await passo('pranzo rapido da McDonald\'s, in due giorni e ritorno al piano', async () => {
+      const n = await btn("Pranzo da McDonald's").count(); assert.ok(n >= 2 && n <= 5, String(n)); await p.locator('#giorno1').getByRole('button', { name: "Pranzo da McDonald's" }).click(); await p.locator('dialog').getByLabel('Mer').check(); await foto('rapido');
+      await p.locator('dialog .piatto', { hasText: 'Double Cheeseburger' }).click();
+      for (const g of [1, 2]) await p.locator('#giorno' + g).getByText("McDonald's: Double Cheeseburger, Patatine piccole").waitFor();
+      assert.equal(await p.getByText('Menu non aggiornato').count(), 0); await p.locator('#giorno1 h3', { hasText: 'Pranzo' }).scrollIntoViewIfNeeded(); await foto('rapido-menu');
+      for (const g of [1, 2]) { await p.locator('#giorno' + g + ' .piatto', { hasText: 'Double Cheeseburger' }).click(); await btn('Torna al piatto del piano').click(); }
+      assert.equal(await btn("Pranzo da McDonald's").count(), n);
+    });
     await passo('spesa: spunta conservata, sposta tra i freschi, aggiunta a mano', async () => {
       await scheda('Spesa'); await p.getByText('torta (Pizza)').waitFor(); await p.getByLabel(/^riso/).check(); await p.getByLabel('Altro da comprare').fill('detersivo'); await btn('Aggiungi').click(); await foto('spesa');
       await p.reload(); await scheda('Spesa'); assert.ok(await p.getByLabel(/^riso/).isChecked()); await p.getByText('detersivo').waitFor();

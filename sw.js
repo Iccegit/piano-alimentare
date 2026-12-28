@@ -1,5 +1,5 @@
 // Uso senza rete. VERSIONE la calcola `npm run versione`: cambia quando cambia un file dell'app.
-const VERSIONE = 'd50d71a84c2f';
+const VERSIONE = '4d49fff4e638';
 const FILE = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icone/icona-192.png', 'icone/icona-512.png', 'js/app.js', 'js/alimenti.js', 'js/esempio.js', 'js/formato.js', 'js/motore.js', 'js/sostituti.js', 'js/confronto.js', 'js/nutrienti.js', 'js/fuori.js', 'js/mcdonalds.js', 'js/spesa.js', 'js/stato.js', 'js/testo.js'];
 const PREFISSO = 'piano-alimentare-', CACHE = PREFISSO + VERSIONE;
 addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILE.map(f => new Request(f, { cache: 'reload' })))).then(() => skipWaiting())));

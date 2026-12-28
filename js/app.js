@@ -4,7 +4,7 @@ import { ALLERGENI, REPARTI, POSTI } from './alimenti.js';
 import { generaMenu, verifica, firma, alternative, cottureUnite, lunediDi, aggiungiGiorni, saltato, eventiDi, fuoriPiano, pianiDi } from './motore.js';
 import { calcolaSpesa, formatta, quantita, presa } from './spesa.js';
 import { testoDifferenza, rilevante } from './confronto.js';
-import { PRODOTTI, FONTE_MC, ALLERGENI_MC } from './mcdonalds.js';
+import { PRODOTTI, FONTE_MC, ALLERGENI_MC, MENU_RAPIDI } from './mcdonalds.js';
 import { righe, totale, nonAdatto, daVerificare, previsto } from './fuori.js';
 import { FONTE } from './nutrienti.js';
 import { PIANO_GIORNI, PIANO_OPZIONI } from './esempio.js';
@@ -81,14 +81,14 @@ function vistaMenu() {
   const riquadro = (classe, titolo, righe) => righe.length ? h('div', { class: 'avviso ' + classe }, h('b', {}, titolo), h('ul', {}, righe.map(r => h('li', {}, r)))) : null;
   const proposte = stato.persone.map(p => [p.nome, m.giorni.reduce((n, d, g) => n + (d[p.id]?.voci || []).filter(v => fuoriPiano(v) && !saltato(stato, settimana, g, v.pasto, p.id)).length, 0)]).filter(x => x[1]);
   return [
-    m.firma !== firma(stato, settimana) && h('div', { class: 'avviso grave' }, h('b', {}, 'Menu non aggiornato. '), 'Persone, piani o eventi sono cambiati dopo la creazione.', h('div', { class: 'azioni' }, bottone('Rigenera', () => crea(m.seme), 'primario'))),
+    m.firma !== firma(stato, settimana) && h('div', { class: 'avviso grave' }, h('b', {}, 'Menu non aggiornato. '), 'Dopo la creazione sono cambiati persone, piani, eventi o i valori nutrizionali dell\'app.', h('div', { class: 'azioni' }, bottone('Rigenera', () => crea(m.seme), 'primario'))),
     riquadro('grave', 'Da sistemare', avvisi.filter(a => a.grave).map(a => a.testo)),
     riquadro('', 'Da sapere', avvisi.filter(a => !a.grave).map(a => a.testo)),
     proposte.length ? h('div', { class: 'avviso scelta' }, h('b', {}, 'Sostituzioni proposte'), h('ul', {}, proposte.map(([n, q]) => h('li', {}, `${n}: ${q === 1 ? '1 piatto adattato' : q + ' piatti adattati'} ad allergie e gusti`))), 'Tocca un piatto per scegliere un\'altra alternativa. Le quantità sostituite sono calcolate su valori medi (' + FONTE + '), non prescritte: falle confermare da chi ha scritto il piano.') : null,
     GIORNI.map((nome, g) => {
       const data = aggiungiGiorni(settimana, g);
       return h('section', { class: 'scheda' + (data === oggi() ? ' oggi' : ''), id: 'giorno' + g }, h('h2', {}, `${nome} ${dataBreve(data)}`),
-        stato.eventi.filter(e => e.data === data).map(e => h('p', { class: 'tenue' }, 'Evento: ' + e.nome)),
+        stato.eventi.filter(e => e.data === data && !e.rapido).map(e => h('p', { class: 'tenue' }, 'Evento: ' + e.nome)),
         PASTI.map(pasto => vistaPasto(m, g, pasto)));
     }),
     riquadro('', 'Cucina una volta sola', cotture.map(c => `${c.nome}: ${GIORNI[c.giorno].toLowerCase()} a cena prepara anche il pranzo di ${GIORNI[c.giorno + 1].toLowerCase()} (${formatta(c.cena, c.unita)} + ${formatta(c.pranzo, c.unita)}). Conserva subito in frigo.`)),
@@ -117,7 +117,8 @@ function vistaPasto(m, g, pasto) {
     }),
     [...piatti.values()].map(({ v, chi }) => h('button', { type: 'button', class: 'piatto', onclick: () => finestraPiatto(m, g, chi) },
       h('b', {}, v.scoperto ? 'Da scegliere' : titolo(v)), etichetta(v),
-      chi.map(c => [h('span', { class: 'tenue' }, `${c.p.nome}: ${c.v.scoperto ? 'il piano prevede solo piatti con ' + c.v.motivi.join(', ') : descrivi(c.v)}`), confronto(c.v)])))];
+      chi.map(c => [h('span', { class: 'tenue' }, `${c.p.nome}: ${c.v.scoperto ? 'il piano prevede solo piatti con ' + c.v.motivi.join(', ') : descrivi(c.v)}`), confronto(c.v)]))),
+    pasto === 'pranzo' && g < 5 && piatti.size ? bottone("Pranzo da McDonald's", () => finestraRapida(g), 'rapido') : null];
 }
 const eventoFuori = (g, pasto, id) => eventiDi(stato, settimana, g, pasto, id).find(e => e.tipo === 'fuori');
 const testoValori = v => `${v[0]} kcal, proteine ${v[1]} g, carboidrati ${v[2]} g, grassi ${v[3]} g`;
@@ -126,6 +127,24 @@ function confrontoMc(ordine, voci) {
   return [h('span', {}, `Totale: ${testoValori(t.v)}, sale ${String(t.sale).replace('.', ',')} g`),
     h('span', { class: 'tenue' }, `Pasto del piano: ${testoValori(p.v)}${p.mancano.length ? ` (dato parziale, mancano: ${[...new Set(p.mancano)].join(', ')})` : ''}`),
     p.mancano.length ? null : h('span', { class: rilevante(t.v.map((x, i) => x - p.v[i])) ? 'rilevante' : 'tenue' }, testoDifferenza(t.v.map((x, i) => x - p.v[i])))];
+}
+/** Pranzo da McDonald's con un tocco. Il resto della settimana non cambia: la spesa toglie da sola i pasti saltati. */
+function finestraRapida(g) {
+  const m = stato.menu[settimana], libero = (d, p) => !saltato(stato, settimana, d, 'pranzo', p.id) && (m.giorni[d]?.[p.id]?.voci || []).some(v => v.pasto === 'pranzo');
+  const persone = stato.persone.filter(p => libero(g, p)), chi = spunte('Chi', persone.map(p => [p.id, p.nome]), persone.length === 1 ? [persone[0].id] : []);
+  const giorni = spunte('Quando', GIORNI.slice(0, 5).map((n, d) => [String(d), n.slice(0, 3)]), [String(g)]);
+  const scegli = x => {
+    const presenti = persone.filter(p => lette(chi).includes(p.id)), quando = lette(giorni).map(Number);
+    if (!presenti.length || !quando.length) return messaggio(presenti.length ? 'Scegli almeno un giorno' : 'Scegli chi va da McDonald\'s');
+    for (const d of quando) for (const p of presenti) if (libero(d, p))
+      stato.eventi.push({ id: nuovoId(), nome: "McDonald's", data: aggiungiGiorni(settimana, d), tipo: 'fuori', pasti: ['pranzo'], persone: [p.id], ospiti: 0, comprare: [], rapido: true, ordini: { [p.id + '|pranzo']: { ...x.ordine } } });
+    chiudi(); registra();
+  };
+  apri(h('h2', {}, "Pranzo da McDonald's"), persone.length > 1 ? chi : null, giorni,
+    persone.some(p => p.allergeni.length || daVerificare(p).length) ? h('div', { class: 'avviso grave' }, 'Allergeni non verificati: prima di ordinare controlla la tabella ufficiale e chiedi al ristorante.') : null,
+    MENU_RAPIDI.map(x => { const t = totale(x.ordine); return h('button', { type: 'button', class: 'piatto', onclick: () => scegli(x) }, h('b', {}, x.nome), h('span', { class: 'tenue' }, `${testoValori(t.v)}, sale ${String(t.sale).replace('.', ',')} g`)); }),
+    h('p', {}, h('a', { href: ALLERGENI_MC, target: '_blank', rel: 'noopener noreferrer' }, 'Tabella ufficiale degli allergeni')),
+    h('p', { class: 'tenue' }, 'Tocca un menu per confermare. Poi puoi cambiare i prodotti toccando "Fuori" nel giorno.'), h('div', { class: 'azioni' }, annulla()));
 }
 function finestraMc(ev, p, pasto, voci) {
   const k = p.id + '|' + pasto, ordine = { ...(ev.ordini?.[k] || {}) }, somma = h('div', { class: 'piatto', 'aria-live': 'polite' }), altre = daVerificare(p);
@@ -141,7 +160,7 @@ function finestraMc(ev, p, pasto, voci) {
     h('p', {}, h('a', { href: ALLERGENI_MC, target: '_blank', rel: 'noopener noreferrer' }, 'Tabella ufficiale degli allergeni')),
     [...new Set(PRODOTTI.map(x => x.cat))].map((c, i) => h('details', { open: i === 0 }, h('summary', {}, c), PRODOTTI.filter(x => x.cat === c).map(riga))),
     h('p', { class: 'tenue' }, `${FONTE_MC} Ricette e valori possono cambiare. L'app non modifica gli altri pasti per compensare.`),
-    h('div', { class: 'azioni' }, bottone('Salva', () => { const o = { ...(ev.ordini || {}) }; if (Object.keys(ordine).length) o[k] = ordine; else delete o[k]; if (Object.keys(o).length) ev.ordini = o; else delete ev.ordini; chiudi(); registra(); }, 'primario'), annulla()));
+    h('div', { class: 'azioni' }, bottone('Salva', () => { const o = { ...(ev.ordini || {}) }; if (Object.keys(ordine).length) o[k] = ordine; else delete o[k]; if (Object.keys(o).length) ev.ordini = o; else delete ev.ordini; chiudi(); registra(); }, 'primario'), ev.rapido ? bottone('Torna al piatto del piano', () => { stato.eventi = stato.eventi.filter(e => e !== ev); chiudi(); registra(); }) : null, annulla()));
 }
 function finestraPiatto(m, g, chi) {
   if (m.firma !== firma(stato, settimana)) return messaggio('Prima rigenera il menu: i dati sono cambiati');
@@ -284,7 +303,7 @@ function finestraEvento(ev) {
   apri(h('form', { onsubmit: e => {
     e.preventDefault(); if (!nome.value.trim() || !data.value) return;
     if (tipo.value !== 'nota' && !lette(pasti).length) return messaggio('Scegli almeno un pasto');
-    const nuovo = { id: x.id || nuovoId(), nome: nome.value.trim(), data: data.value, tipo: tipo.value, pasti: lette(pasti), persone: lette(chi), ospiti: tipo.value === 'ospiti' ? Number(ospiti.value) : 0, comprare: elenco(comprare.value), ...(x.ordini && tipo.value === 'fuori' ? { ordini: x.ordini } : {}) };
+    const nuovo = { id: x.id || nuovoId(), nome: nome.value.trim(), data: data.value, tipo: tipo.value, pasti: lette(pasti), persone: lette(chi), ospiti: tipo.value === 'ospiti' ? Number(ospiti.value) : 0, comprare: elenco(comprare.value), ...(x.ordini && tipo.value === 'fuori' ? { ordini: x.ordini } : {}), ...(x.rapido && tipo.value === 'fuori' ? { rapido: true } : {}) };
     if (ev) stato.eventi[stato.eventi.indexOf(ev)] = nuovo; else stato.eventi.push(nuovo);
     settimana = lunediDi(nuovo.data); chiudi(); registra();
   } }, h('h2', {}, ev ? 'Modifica evento' : 'Nuovo evento'), campo('Cosa', nome), campo('Quando', data), campo('Come cambia il menu', tipo), cOspiti, pasti, stato.persone.length ? chi : null, campo('Da aggiungere alla spesa', comprare),

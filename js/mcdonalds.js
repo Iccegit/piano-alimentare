@@ -88,3 +88,8 @@ const GRUPPI = {
   ],
 };
 export const PRODOTTI = Object.entries(GRUPPI).flatMap(([cat, r]) => r.map(([id, nome, kcal, p, c, g, sale, pagina]) => ({ id, nome, cat, v: [kcal, p, c, g], sale, pagina: SITO + pagina })));
+/** Menu pronti per il pranzo dei feriali: un tocco dal menu della settimana. */
+export const MENU_RAPIDI = [
+  { nome: 'Double Cheeseburger, patatine piccole, bibita zero', ordine: { 'double-cheeseburger': 1, 'patatine-piccole': 1, 'coca-cola-zero': 1 } },
+  { nome: 'Chickenburger, patatine piccole, bibita zero', ordine: { chickenburger: 1, 'patatine-piccole': 1, 'coca-cola-zero': 1 } },
+];

@@ -27,7 +27,7 @@ export function normalizza(d) {
     if (errori.length) throw new Error('Un piano nel file è danneggiato: ' + errori[0]);
     if (typeof p.id === 'string' && ids.has(p.personaId)) s.piani.push({ ...piano, id: p.id, personaId: p.personaId, spostabile: p.spostabile !== false });
   }
-  s.eventi = arr(d.eventi).filter(e => e && /^\d{4}-\d\d-\d\d$/.test(e.data)).map(e => ({ id: String(e.id), nome: String(e.nome || 'Evento'), data: e.data, tipo: e.tipo === 'fuori' || e.tipo === 'ospiti' ? e.tipo : 'nota', pasti: testi(e.pasti), persone: testi(e.persone), ospiti: Math.max(0, Math.floor(Number(e.ospiti)) || 0), comprare: testi(e.comprare), ...(ordini(e.ordini)) }));
+  s.eventi = arr(d.eventi).filter(e => e && /^\d{4}-\d\d-\d\d$/.test(e.data)).map(e => ({ id: String(e.id), nome: String(e.nome || 'Evento'), data: e.data, tipo: e.tipo === 'fuori' || e.tipo === 'ospiti' ? e.tipo : 'nota', pasti: testi(e.pasti), persone: testi(e.persone), ospiti: Math.max(0, Math.floor(Number(e.ospiti)) || 0), comprare: testi(e.comprare), ...(e.rapido === true && e.tipo === 'fuori' ? { rapido: true } : {}), ...(ordini(e.ordini)) }));
   for (const [k, m] of Object.entries(ogg(d.menu))) if (/^\d{4}-\d\d-\d\d$/.test(k) && arr(m?.giorni).length === 7) s.menu[k] = m;
   s.spuntati = ogg(d.spuntati); 
   // Fino alla prima versione c'era solo la scelta fresco si'/no.

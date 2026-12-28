@@ -9,7 +9,7 @@ import { normalizza, vuoto } from '../js/stato.js';
 import { valori, differenza, apporto, testoDifferenza, rilevante } from '../js/confronto.js';
 import { proposte } from '../js/sostituti.js';
 import { TABELLA } from '../js/nutrienti.js';
-import { PRODOTTI } from '../js/mcdonalds.js';
+import { PRODOTTI, MENU_RAPIDI } from '../js/mcdonalds.js';
 import { totale, nonAdatto, previsto, righe } from '../js/fuori.js';
 import { PIANO_GIORNI, PIANO_OPZIONI } from '../js/esempio.js';
 
@@ -213,6 +213,14 @@ test('McDonald\'s: totale, allergeni ignoti mai dati per buoni, firma invariata'
   assert.deepEqual(previsto([{ ingredienti: [ing('merluzzo', { qta: 200 }), ing('barretta')] }]), { v: [142, 34, 0, 1], mancano: ['barretta'] });
   const s = base(); s.eventi = [{ id: 'e', nome: 'Mc', data: S, tipo: 'fuori', pasti: ['cena'], persone: [], ospiti: 0, comprare: [] }]; const f = firma(s, S);
   s.eventi[0].ordini = { 'Anna|cena': { 'big-mac': 1 } }; assert.equal(firma(s, S), f); assert.deepEqual(normalizza(JSON.parse(JSON.stringify(s))).eventi, s.eventi);
+});
+test('pranzo rapido: menu invariato, spesa ridotta, backup completo', () => {
+  assert.deepEqual(MENU_RAPIDI.map(x => totale(x.ordine)), [{ v: [683, 30, 58, 35], sale: 2.6 }, { v: [549, 15, 64, 25], sale: 1.6 }]);
+  for (const x of MENU_RAPIDI) assert.equal(righe(x.ordine).length, Object.keys(x.ordine).length);
+  const s = base(), m = generaMenu(s, S, 1), id = s.persone[0].id, f = firma(s, S), somma = () => calcolaSpesa(s, S, m).flatMap(l => l.voci).reduce((n, v) => n + Object.values(v.q).reduce((a, b) => a + b, 0), 0), prima = somma();
+  s.eventi = [{ id: 'r', nome: "McDonald's", data: S, tipo: 'fuori', pasti: ['pranzo'], persone: [id], ospiti: 0, comprare: [], rapido: true, ordini: { [id + '|pranzo']: { ...MENU_RAPIDI[0].ordine } } }];
+  assert.equal(firma(s, S), f); assert.ok(somma() < prima); assert.deepEqual(normalizza(JSON.parse(JSON.stringify(s))).eventi, s.eventi);
+  delete s.eventi[0].rapido; assert.notEqual(firma(s, S), f);
 });
 test('date e backup', () => {
   assert.equal(lunediDi('2027-01-10'), S); assert.equal(lunediDi(S), S);
