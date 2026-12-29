@@ -1,9 +1,11 @@
+import { $, h, icona, bottone, campo, spunte, lette, elenco, messaggio, apri, chiudi, annulla, copia } from './elementi.js';
+import { rete, avvia, inCasa, gestisce, sonoIo, puoPiatti, sezioneCasa } from './casa.js';
 import { carica, salva, vuoto, normalizza, nuovoId, eChiave, profilo } from './stato.js';
 import { leggiRisposta, validaPiano, RICHIESTA, GIORNI, PASTI, NOMI_PASTI } from './formato.js';
 import { ALLERGENI, REPARTI, POSTI } from './alimenti.js';
-import { generaMenu, verifica, firma, alternative, cottureUnite, lunediDi, aggiungiGiorni, saltato, eventiDi, fuoriPiano, pianiDi } from './motore.js';
+import { generaMenu, verifica, aggiornato, stessoPiano, alternative, cottureUnite, lunediDi, aggiungiGiorni, saltato, eventiDi, fuoriPiano, pianiDi } from './motore.js';
 import { componi, conIlResto } from './abbinamenti.js';
-import { fabbisogno, conMisure, riduzioneNegata, traguardo, calibra, conStima, etaDi, minorenne, SESSI, ATTIVITA, OBIETTIVI } from './fabbisogno.js';
+import { fabbisogno, conMisure, riduzioneNegata, traguardo, taraturaDi, porzioniDi, conStima, etaDi, minorenne, SESSI, ATTIVITA, OBIETTIVI } from './fabbisogno.js';
 import { FONTE_ENERGIA, FONTE_BASALE, FONTE_PORZIONI } from './tabelle.js';
 import { calcolaSpesa, formatta, quantita, quanto, presa } from './spesa.js';
 import { testoDifferenza, rilevante, differenza, apporto } from './confronto.js';
@@ -12,7 +14,6 @@ import { righe, totale, nonAdatto, daVerificare, previsto } from './fuori.js';
 import { FONTE } from './nutrienti.js';
 import { PIANO_GIORNI, PIANO_OPZIONI } from './esempio.js';
 
-const $ = id => document.getElementById(id);
 const oggi = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
 const MESI = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
 const dataBreve = iso => `${Number(iso.slice(8))} ${MESI[Number(iso.slice(5, 7)) - 1]}`;
@@ -23,54 +24,36 @@ function vaiSettimana(s) { settimana = s; const n = GIORNI.findIndex((_, g) => a
 vaiSettimana(lunediDi(oggi()));
 const aperti = new Map();
 
-/** Crea un elemento. Il testo passa sempre da nodi di testo: i dati importati non diventano mai HTML. */
-function h(tag, attr = {}, ...figli) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attr)) {
-    if (v == null || v === false) continue;
-    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
-    else if (['value', 'checked', 'disabled', 'open', 'max'].includes(k) && !(k === 'max' && tag !== 'progress')) e[k] = v;
-    else e.setAttribute(k, v === true ? '' : v);
-  }
-  e.append(...figli.flat(Infinity).filter(f => f != null && f !== false));
-  return e;
-}
-function icona(d) {
-  const [s, t] = ['svg', 'path'].map(n => document.createElementNS('http://www.w3.org/2000/svg', n));
-  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); t.setAttribute('d', d); s.append(t); return s;
-}
-const bottone = (t, onclick, classe) => h('button', { type: 'button', class: classe, onclick }, t);
-const campo = (t, ctrl) => h('label', { class: 'campo' }, h('span', {}, t), ctrl);
-const spunte = (titolo, voci, scelti) => h('fieldset', {}, h('legend', {}, titolo), h('div', { class: 'scelte' }, voci.map(([v, t]) => h('label', {}, h('input', { type: 'checkbox', value: v, checked: scelti.includes(v) }), t))));
-const lette = fs => [...fs.querySelectorAll('input:checked')].map(i => i.value);
-const elenco = t => t.split(/[,\n;]/).map(x => x.trim()).filter(Boolean);
-
-let timer;
-const avvisoBreve = $('messaggio');
-function messaggio(t) {
-  const m = avvisoBreve, d = $('finestra');
-  // Con una finestra aperta il resto della pagina e' inerte: il messaggio va messo li' dentro.
-  (d.open ? d : document.body).append(m); m.textContent = t;
-  if (m.showPopover) { if (m.matches(':popover-open')) m.hidePopover(); m.showPopover(); }
-  clearTimeout(timer); timer = setTimeout(() => { m.textContent = ''; m.hidePopover?.(); }, 4500);
-}
+/** In casa si inviano solo le differenze, sul dispositivo si salva tutto. */
 function registra() {
-  try { salva(stato); } catch { messaggio('Attenzione: il dispositivo non riesce a salvare i dati. Scarica un backup.'); }
+  if (inCasa()) { if (rete.fase === 'casa') { stimeCondivise(); rete.casa.registra(stato); } }
+  else try { salva(stato); } catch { messaggio('Attenzione: il dispositivo non riesce a salvare i dati. Scarica un backup.'); }
   disegna();
 }
-function apri(...figli) { const d = $('finestra'); d.replaceChildren(...figli.flat(Infinity).filter(Boolean));
-  // I pulsanti finali restano visibili anche nelle finestre lunghe.
-  const u = d.lastElementChild, fine = u.matches('form') ? u.lastElementChild : u; if (fine.matches('.azioni')) fine.classList.add('fondo');
-  if (!d.open) d.showModal(); d.scrollTop = 0; }
-const chiudi = () => $('finestra').close();
-const annulla = () => bottone('Chiudi', chiudi);
-async function copia(t) {
-  try { await navigator.clipboard.writeText(t); messaggio('Testo copiato'); }
-  catch { apri(h('h2', {}, 'Copia questo testo'), h('textarea', { readonly: true, value: t }), annulla()); }
+
+/** Porzioni indicative salvate nel menu: servono a chi cucina e fa la spesa ma non vede le misure degli altri. */
+function stimeCondivise() {
+  const da = lunediDi(oggi());
+  for (const [s, m] of Object.entries(stato.menu)) if (s >= da) for (const p of stato.persone) if (!p.riservato && puoPiatti(p.id) && m.giorni[0]?.[p.id] !== undefined) {
+    const x = porzioniDi(m.giorni, p); if (x) (m.porzioni ||= {})[p.id] = x; else if (m.porzioni) delete m.porzioni[p.id];
+  }
 }
+/** Le novita' dagli altri telefoni aspettano che si finisca con la finestra aperta o con il testo che si sta scrivendo. */
+let attesa = false;
+const occupato = () => $('finestra').open || (document.activeElement?.matches('#vista input:not([type=checkbox])') && !!document.activeElement.value);
+function arriva() {
+  if (!rete.casa) return;
+  attesa = occupato(); if (attesa) return;
+  try { const s = rete.casa.prendi(); if (s) { stato = s; disegna(); } }
+  catch (e) { rete.fase = 'carico'; disegna(); messaggio('Dati della casa non leggibili: ' + e.message); } // meglio fermarsi che scrivere partendo da dati a meta'
+}
+$('finestra').addEventListener('close', () => attesa && arriva());
+$('vista').addEventListener('focusout', () => setTimeout(() => attesa && arriva()));
 
 // ---------- Menu ----------
 function crea(seme) {
+  if (!gestisce()) return messaggio('Il menu lo crea chi gestisce la casa');
+  if (rete.casa && settimana < rete.casa.da) return messaggio('Settimana troppo lontana');
   if (!stato.piani.some(p => p.menu.length)) return messaggio('Prima carica almeno un piano, nella sezione Persone');
   stato.menu[settimana] = generaMenu(stato, settimana, seme);
   registra();
@@ -85,9 +68,9 @@ const titolo = v => {
 /** Voce come va mostrata a quella persona: con le quantita' indicative dove il piano non le scrive. */
 const vistaDi = (v, p) => { const m = stato.menu[settimana], cal = m && m.giorni[0]?.[p.id] ? taratura(m, p) : undefined; return { ...v, ingredienti: v.ingredienti.map(i => conStima(i, p, v.pasto, cal)) }; };
 /** Per i valori nutrizionali: ai minorenni non si mostrano calorie calcolate su quantita' stimate. */
-const perValori = (v, p) => (minorenne(p) ? v : vistaDi(v, p));
+const perValori = (v, p) => (minorenne(p) || p.riservato ? v : vistaDi(v, p));
 let tarature = new Map();
-function taratura(m, p) { if (!tarature.has(p.id)) tarature.set(p.id, calibra(m.giorni, p)); return tarature.get(p.id); }
+function taratura(m, p) { if (!tarature.has(p.id)) tarature.set(p.id, taraturaDi(m, p)); return tarature.get(p.id); }
 /** Nome del piatto di una persona, se il pasto e' fatto di alimenti sciolti ("Quinoa con ceci e zucca"). */
 const piattoDi = (m, g, pasto, id) => (pasto === 'pranzo' || pasto === 'cena' ? componi((m.giorni[g]?.[id]?.voci || []).filter(v => v.pasto === pasto)) : null);
 const daScelta = v => (v.scelti?.length ? h('span', { class: 'tenue' }, `Il piano dice "${[...new Set(v.scelti.map(s => s.da))].join('", "')}": l'alimento lo propone l'app`) : null);
@@ -104,24 +87,26 @@ const etichetta = v => (fuoriPiano(v) ? h('span', { class: 'proposta' }, v.altro
 const puntini = 'M5 12h.01M12 12h.01M19 12h.01';
 /** Sezione richiudibile: resta aperta o chiusa anche quando la pagina si ridisegna. */
 const richiudibile = (id, classe, aperta, ...figli) => h('details', { class: classe, open: aperti.get(id) ?? aperta, ontoggle: e => aperti.set(id, e.target.open) }, ...figli);
-const vecchio = m => m.firma !== firma(stato, settimana);
-const avvisoVecchio = m => h('div', { class: 'avviso grave' }, h('b', {}, 'Menu non aggiornato. '), 'Dopo la creazione sono cambiati persone, piani, eventi o i valori nutrizionali dell\'app.', h('div', { class: 'azioni' }, bottone('Rigenera', () => crea(m.seme), 'primario')));
+const vecchio = m => !aggiornato(stato, settimana, m);
+const avvisoVecchio = m => h('div', { class: 'avviso grave' }, h('b', {}, 'Menu non aggiornato. '), 'Dopo la creazione sono cambiati persone, piani, eventi o i valori nutrizionali dell\'app.' + (gestisce() ? '' : ' Chiedi a chi gestisce la casa di rigenerarlo.'), gestisce() ? h('div', { class: 'azioni' }, bottone('Rigenera', () => crea(m.seme), 'primario')) : null);
 
 function vistaMenu() {
-  if (!stato.piani.length) return h('section', { class: 'scheda' }, h('h2', {}, 'Per iniziare'),
+  if (inCasa() && !gestisce() && !stato.menu[settimana]) return h('section', { class: 'scheda' }, h('h2', {}, 'Nessun menu per questa settimana'), h('p', { class: 'tenue' }, 'Lo prepara chi gestisce la casa: quando è pronto compare qui.'));
+  if (!stato.piani.length && gestisce()) return h('section', { class: 'scheda' }, h('h2', {}, 'Per iniziare'),
     h('p', {}, 'Aggiungi le persone, le loro allergie e i piani del professionista. L\'app propone un menu comune e prepara le liste della spesa.'),
-    h('div', { class: 'azioni' }, bottone('Aggiungi una persona', () => { scheda = 'persone'; disegna(); finestraPersona(); }, 'primario'), bottone('Prova con un esempio', esempio)));
+    h('div', { class: 'azioni' }, bottone('Aggiungi una persona', () => { scheda = 'persone'; disegna(); finestraPersona(); }, 'primario'), inCasa() ? null : bottone('Prova con un esempio', esempio)));
   const m = stato.menu[settimana];
   if (!m) return h('section', { class: 'scheda' }, h('h2', {}, 'Nessun menu per questa settimana'), h('p', { class: 'tenue' }, 'Prima di crearlo, inserisci cene fuori e feste nella sezione Eventi.'), h('div', { class: 'azioni' }, bottone('Crea il menu', () => crea(1), 'primario')));
   const avvisi = verifica(stato, settimana, m), cotture = cottureUnite(stato, settimana, m), daRifare = vecchio(m);
   const elencoDi = righe => h('ul', {}, righe.map(r => h('li', {}, r)));
-  // Con un menu da rigenerare i piatti non si possono cambiare: niente pulsanti che non funzionano.
+  // Se il piano e' cambiato, o il piatto e' di un'altra persona, niente pulsanti che non funzionano.
+  const cambiabile = x => puoPiatti(x.persona) && stessoPiano(stato, settimana, m, x.persona);
   const vaiA = x => {
     const p = stato.persone.find(q => q.id === x.persona), v = m.giorni[x.g][x.persona].voci[x.indice], t = `${GIORNI[x.g]} ${NOMI_PASTI[v.pasto].toLowerCase()}: ${v.scoperto ? 'da scegliere' : titolo(v)}`;
-    return daRifare ? null : h('button', { type: 'button', class: 'vai', onclick: () => { vaiGiorno(x.g); finestraPiatto(m, x.g, [{ p, i: x.indice, v }]); } }, t);
+    return h('button', { type: 'button', class: 'vai', onclick: () => { vaiGiorno(x.g); finestraPiatto(m, x.g, [{ p, i: x.indice, v }]); } }, t);
   };
-  const lista = posti => (daRifare ? null : posti.length > 4 ? h('details', {}, h('summary', {}, `Mostra i ${posti.length} piatti`), posti.map(vaiA)) : posti.map(vaiA));
-  const rigaAvviso = a => [a.testo, a.posti.length && !daRifare ? [h('span', { class: 'tenue' }, ' Tocca per cambiare:'), lista(a.posti)] : null];
+  const lista = tutti => { const posti = tutti.filter(cambiabile); return posti.length > 4 ? h('details', {}, h('summary', {}, `Mostra i ${posti.length} piatti`), posti.map(vaiA)) : posti.map(vaiA); };
+  const rigaAvviso = a => [a.testo, a.posti.some(cambiabile) ? [h('span', { class: 'tenue' }, ' Tocca per cambiare:'), lista(a.posti)] : null];
   const proposte = stato.persone.map(p => [p.nome, proposteDi(m).filter(x => x.persona === p.id)]).filter(x => x[1].length);
   const segni = new Map(); for (const a of avvisi) for (const x of a.posti) { const k = `${x.g}|${x.persona}|${x.indice}`; segni.set(k, [...(segni.get(k) || []), a]); }
   const gravi = avvisi.filter(a => a.grave), note = avvisi.filter(a => !a.grave), nProposte = proposte.reduce((n, x) => n + x[1].length, 0);
@@ -136,14 +121,14 @@ function vistaMenu() {
     giorno.tutti ? GIORNI.map((_, g) => vistaCompatta(m, g)) : vistaGiorno(m, giorno.n, segni),
     cucina.length ? h('div', { class: 'scheda' }, h('h2', {}, 'Cucina una volta sola'), cucina.map(c => h('p', {}, cottura(c)))) : null,
     h('p', { class: 'tenue' }, 'In caso di allergia controlla sempre le etichette: l\'app non può conoscere tutti gli ingredienti dei prodotti.'),
-    h('div', { class: 'azioni' }, bottone('Proponi un altro menu', () => { if (confirm('Sostituire il menu di questa settimana? Le scelte fatte a mano si perdono.')) crea(m.seme + 1); })),
+    gestisce() ? h('div', { class: 'azioni' }, bottone('Proponi un altro menu', () => { if (confirm('Sostituire il menu di questa settimana? Le scelte fatte a mano si perdono.')) crea(m.seme + 1); })) : null,
   ];
 }
 const proposteDi = m => stato.persone.flatMap(p => m.giorni.flatMap((d, g) => (d[p.id]?.voci || []).map((v, indice) => ({ g, persona: p.id, indice, v })))).filter(x => fuoriPiano(x.v) && !saltato(stato, settimana, x.g, x.v.pasto, x.persona));
 function vaiGiorno(n) { giorno = { n, tutti: false }; disegna(); scrollTo(0, 0); }
 /** Striscia dei giorni. Pallino: piatto adattato; barra rossa: qualcosa da sistemare. */
 function strisciaGiorni() {
-  const m = scheda === 'menu' && stato.menu[settimana]; if (!m || !stato.piani.length) return [];
+  const m = scheda === 'menu' && stato.menu[settimana]; if (!m || (!stato.piani.length && gestisce())) return [];
   const gravi = new Set(verifica(stato, settimana, m).filter(a => a.grave && !a.rimedio).flatMap(a => a.posti.map(x => x.g))), adattati = new Set(proposteDi(m).map(x => x.g));
   return GIORNI.map((nome, g) => {
     const data = aggiungiGiorni(settimana, g), nota = gravi.has(g) ? ', da sistemare' : adattati.has(g) ? ', piatti adattati' : '';
@@ -259,8 +244,9 @@ function valoriDi(a, v) {
   t.mancano.length && t.mancano.length < a.ingredienti.length ? h('span', { class: 'tenue' }, 'Dato parziale' + manca(a)) : null,
   !v ? null : d ? h('span', { class: rilevante(d) ? 'rilevante' : 'tenue' }, rilevante(d) ? 'Differenza rilevante rispetto alla scelta attuale' : 'In più o in meno rispetto alla scelta attuale') : h('span', { class: 'tenue' }, testoDifferenza(null) + manca(v, a))];
 }
-function finestraPiatto(m, g, chi) {
-  if (m.firma !== firma(stato, settimana)) return messaggio('Prima rigenera il menu: i dati sono cambiati');
+function finestraPiatto(m, g, tutti) {
+  const miei = tutti.filter(c => puoPiatti(c.p.id)), chi = miei.filter(c => stessoPiano(stato, settimana, m, c.p.id));
+  if (!chi.length) return messaggio(miei.length ? 'Prima va rigenerato il menu: il piano è cambiato' : `Lo può cambiare solo ${tutti.map(c => c.p.nome).join(' o ')} o chi gestisce la casa`);
   apri(h('h2', {}, `Cambia: ${GIORNI[g].toLowerCase()}, ${NOMI_PASTI[chi[0].v.pasto].toLowerCase()}`), chi.map(({ p, i, v }) => {
     const ora = JSON.stringify(v), visti = new Set([ora]);
     const alt = [v, ...alternative(stato, m, g, p.id, i).filter(a => { const k = JSON.stringify(a); return !visti.has(k) && visti.add(k); })].filter(a => !a.scoperto);
@@ -288,7 +274,7 @@ function vistaSpesa() {
   giorni.addEventListener('change', () => { stato.giorniFreschi = lette(giorni).map(Number); registra(); });
   const liste = m ? calcolaSpesa(stato, settimana, m) : [], prese = l => l.voci.filter(v => giaPresa(l, v)).length, prima = liste.find(l => prese(l) < l.voci.length), quando = l => l.tipo === 'freschi' && aggiungiGiorni(settimana, l.dal);
   return [
-    m ? null : h('div', { class: 'scheda' }, h('p', {}, 'Crea prima il menu della settimana: le liste si compilano da sole.'), stato.piani.some(p => p.menu.length) ? h('div', { class: 'azioni' }, bottone('Crea il menu', () => crea(1), 'primario')) : null),
+    m ? null : h('div', { class: 'scheda' }, h('p', {}, gestisce() ? 'Crea prima il menu della settimana: le liste si compilano da sole.' : 'Il menu di questa settimana non c\'è ancora: quando è pronto, le liste si compilano da sole.'), gestisce() && stato.piani.some(p => p.menu.length) ? h('div', { class: 'azioni' }, bottone('Crea il menu', () => crea(1), 'primario')) : null),
     m && vecchio(m) ? avvisoVecchio(m) : null,
     liste.map(l => richiudibile(settimana + l.id, 'scheda lista', l === prima || quando(l) === oggi(), h('summary', {}, h('h2', {}, titoloLista(l)), h('span', { class: 'tenue' }, [l.tipo === 'freschi' && `Da comprare ${quando(l) === oggi() ? 'oggi' : GIORNI[l.dal].toLowerCase() + ' ' + dataBreve(quando(l))}`, l.voci.length ? (prese(l) === l.voci.length ? 'tutto preso' : `${prese(l)} di ${l.voci.length} presi`) : 'niente da comprare'].filter(Boolean).join(' - ')), l.voci.length ? h('progress', { max: l.voci.length, value: prese(l), 'aria-hidden': 'true' }) : null),
       l.tipo === 'freschi' ? null : h('p', { class: 'tenue' }, l.tipo === 'scorta' ? 'Prodotti a lunga conservazione, da comprare una volta. Quantità stimate per un mese in base a questo menu. La spunta vale anche per le prossime settimane: toglila quando un prodotto finisce.' : 'Prodotti che durano almeno una settimana'),
@@ -308,6 +294,7 @@ function finestraSposta(l, v) {
 // ---------- Persone e piani ----------
 /** Dati della persona e come vengono usati. Ai minorenni non si mostrano calorie. */
 function profiloDi(p, piani) {
+  if (p.riservato) return h('p', { class: 'tenue' }, 'Piano, misure e obiettivo sono visibili solo a questa persona e a chi gestisce la casa.');
   const k = fabbisogno(p), senza = senzaQuantita(piani), m = stato.menu[settimana], t = k && senza && m && m.giorni[0]?.[p.id] ? taratura(m, p) : null, giovane = minorenne(p), tondo = x => Math.round(x / 50) * 50;
   const dati = [SESSI[p.sesso], etaDi(p) != null && `nascita ${p.nascita}`, ATTIVITA[p.attivita]?.[0].toLowerCase(), OBIETTIVI[p.obiettivo]?.[0].toLowerCase(), conMisure(p) && 'altezza e peso inseriti'].filter(Boolean).join(', ');
   const scarso = t?.media != null && t.media < traguardo(p) * 0.93;
@@ -329,21 +316,25 @@ function vistaPersone() {
         p.piace.length ? h('p', { class: 'tenue' }, 'Sì: ' + p.piace.join(', ')) : null, p.nonPiace.length ? h('p', { class: 'tenue' }, 'No: ' + p.nonPiace.join(', ')) : null,
         profiloDi(p, piani),
         piani.map(x => h('button', { type: 'button', class: 'piatto', onclick: () => finestraPiano(x) }, h('b', {}, x.nome), h('span', { class: 'tenue' }, x.menu.length ? 'Giorni: ' + (GIORNI.filter((_, g) => p.pianoPerGiorno[g] === x.id).map(g => g.slice(0, 3)).join(', ') || 'nessuno, assegnalo da Modifica') : 'Solo regole, valgono sempre'))),
-        h('div', { class: 'azioni' }, bottone('Carica un piano', () => finestraImporta(p), piani.length ? '' : 'primario'), bottone('Modifica', () => finestraPersona(p))));
+        sonoIo(p.id) ? h('div', { class: 'riga' }, h('label', {}, h('input', { type: 'checkbox', checked: p.condiviso, onchange: e => { if (e.target.checked) p.condiviso = true; else delete p.condiviso; registra(); } }), h('span', { class: 'voce' }, 'Mostra a tutta la casa il mio piano, le mie misure e il mio obiettivo'))) : null,
+        puoPiatti(p.id) ? h('div', { class: 'azioni' }, gestisce() ? bottone('Carica un piano', () => finestraImporta(p), piani.length ? '' : 'primario') : null, bottone('Modifica', () => finestraPersona(p))) : null);
     }),
-    h('div', { class: 'azioni' }, bottone('Aggiungi una persona', () => finestraPersona(), stato.persone.length ? '' : 'primario'), stato.persone.length ? null : bottone('Prova con un esempio', esempio)),
-    h('section', { class: 'scheda' }, h('h2', {}, 'Backup'), h('p', { class: 'tenue' }, 'I dati stanno solo su questo dispositivo. Il file contiene dati sanitari: conservalo in un posto privato.'),
-      h('div', { class: 'azioni' }, bottone('Scarica backup', scaricaBackup), bottone('Ripristina', () => scegliFile(ripristina)), bottone('Cancella tutto', () => { if (confirm('Cancellare persone, piani, menu e liste da questo dispositivo?')) { stato = vuoto(); registra(); } }, 'pericolo'))),
+    inCasa() && gestisce() && !stato.persone.length && locale().persone.length ? h('section', { class: 'scheda' }, h('h2', {}, 'Casa ancora vuota'), h('p', {}, `Su questo telefono ci sono già dati: ${locale().persone.map(p => p.nome).join(', ')}.`), h('div', { class: 'azioni' }, bottone('Caricali nella casa', () => sostituisci(locale(), 'Dati caricati nella casa'), 'primario'))) : null,
+    gestisce() ? h('div', { class: 'azioni' }, bottone('Aggiungi una persona', () => finestraPersona(), stato.persone.length ? '' : 'primario'), stato.persone.length || inCasa() ? null : bottone('Prova con un esempio', esempio)) : null,
+    sezioneCasa(),
+    !gestisce() ? null : h('section', { class: 'scheda' }, h('h2', {}, 'Backup'), h('p', { class: 'tenue' }, (inCasa() ? 'Copia di tutti i dati della casa. ' : 'I dati stanno solo su questo dispositivo. ') + 'Il file contiene dati sanitari: conservalo in un posto privato.'),
+      h('div', { class: 'azioni' }, bottone('Scarica backup', scaricaBackup), bottone('Ripristina', () => scegliFile(ripristina)), inCasa() ? null : bottone('Cancella tutto', () => { if (confirm('Cancellare persone, piani, menu e liste da questo dispositivo?')) { stato = vuoto(); registra(); } }, 'pericolo'))),
   ];
 }
 function finestraPersona(p) {
   const x = p || { nome: '', allergeni: [], altreAllergie: [], piace: [], nonPiace: [], pianoPerGiorno: Array(7).fill(null) };
-  const nome = h('input', { value: x.nome, required: true, maxlength: 40 }), all = spunte('Allergie e intolleranze', Object.entries(ALLERGENI).map(([k, a]) => [k, a.nome]), x.allergeni);
+  const capo = gestisce(), nome = h('input', { value: x.nome, required: true, maxlength: 40, disabled: !capo }), all = spunte('Allergie e intolleranze', Object.entries(ALLERGENI).map(([k, a]) => [k, a.nome]), x.allergeni);
   const altre = h('input', { value: x.altreAllergie.join(', '), placeholder: 'es. kiwi, fragole' }), si = h('input', { value: x.piace.join(', '), placeholder: 'es. riso, salmone' }), no = h('input', { value: x.nonPiace.join(', '), placeholder: 'es. melanzane, legumi' });
   const scegli = (voci, ora) => h('select', {}, h('option', { value: '' }, 'Non indicato'), voci.map(([k, t]) => h('option', { value: k, selected: ora === k }, t)));
   const sesso = scegli(Object.entries(SESSI), x.sesso), nascita = h('input', { type: 'number', inputmode: 'numeric', min: new Date().getFullYear() - 110, max: new Date().getFullYear(), placeholder: 'es. 1985', value: x.nascita ?? '' }), vita = scegli(Object.entries(ATTIVITA).map(([k, [t, , d]]) => [k, `${t} (${d})`]), x.attivita), meta = scegli(Object.entries(OBIETTIVI).map(([k, [t]]) => [k, t]), x.obiettivo);
   const altezza = h('input', { type: 'number', inputmode: 'numeric', min: 80, max: 230, placeholder: 'es. 165', value: x.altezza ?? '' }), peso = h('input', { type: 'number', inputmode: 'decimal', min: 10, max: 300, step: 0.1, placeholder: 'es. 60', value: x.peso ?? '' });
-  const piani = p ? pianiDi(stato, p).filter(q => q.menu.length) : [];
+  meta.disabled = !capo; // obiettivo e piano li decide chi gestisce la casa
+  const piani = p && capo ? pianiDi(stato, p).filter(q => q.menu.length) : [];
   const giorni = piani.length ? GIORNI.map((g, i) => h('select', { 'aria-label': 'Piano di ' + g }, h('option', { value: '' }, 'Nessun piano'), piani.map(q => h('option', { value: q.id, selected: x.pianoPerGiorno[i] === q.id }, q.nome)))) : [];
   apri(h('form', { onsubmit: e => {
     e.preventDefault(); if (!nome.value.trim()) return;
@@ -355,9 +346,9 @@ function finestraPersona(p) {
   } }, h('h2', {}, p ? 'Modifica persona' : 'Nuova persona'), campo('Nome o soprannome', nome), all, campo('Altri alimenti da escludere per allergia', altre), campo('Alimenti preferiti', si), campo('Alimenti non graditi', no),
     h('p', { class: 'tenue' }, 'Per allergie e alimenti non graditi l\'app propone sempre alternative, che puoi cambiare.'),
     h('h3', {}, 'Se il piano non scrive le quantità'), h('p', { class: 'tenue' }, `Facoltativi. Servono a proporre quantità indicative, partendo dalle porzioni standard e dal fabbisogno medio. Se il piano scrive le quantità, valgono sempre quelle.`),
-    campo('Sesso', sesso), campo('Anno di nascita', nascita), campo('Altezza in cm', altezza), campo('Peso in kg', peso), h('p', { class: 'tenue' }, 'Con altezza e peso il calcolo è più preciso. Se la persona sta crescendo, aggiornali ogni pochi mesi.'), campo('Stile di vita', vita), campo('Obiettivo del piano', meta), h('p', { class: 'tenue' }, `Fonti: ${FONTE_ENERGIA}; ${FONTE_BASALE}; ${FONTE_PORZIONI}.`),
+    campo('Sesso', sesso), campo('Anno di nascita', nascita), campo('Altezza in cm', altezza), campo('Peso in kg', peso), h('p', { class: 'tenue' }, 'Con altezza e peso il calcolo è più preciso. Se la persona sta crescendo, aggiornali ogni pochi mesi.'), campo('Stile di vita', vita), campo('Obiettivo del piano', meta), capo ? null : h('p', { class: 'tenue' }, 'Nome, obiettivo e piano li cambia chi gestisce la casa.'), h('p', { class: 'tenue' }, `Fonti: ${FONTE_ENERGIA}; ${FONTE_BASALE}; ${FONTE_PORZIONI}.`),
     giorni.length ? [h('h3', {}, 'Quale piano in quale giorno'), giorni.map((s, i) => campo(GIORNI[i], s))] : null,
-    h('div', { class: 'azioni' }, h('button', { class: 'primario' }, 'Salva'), annulla(), p ? bottone('Elimina', () => { if (confirm(`Eliminare ${p.nome} e i suoi piani?`)) { stato.persone = stato.persone.filter(q => q !== p); stato.piani = stato.piani.filter(q => q.personaId !== p.id); stato.eventi = stato.eventi.map(e => ({ ...e, persone: e.persone.filter(i => i !== p.id), via: e.persone.length === 1 && e.persone[0] === p.id })).filter(e => !e.via).map(({ via, ...e }) => e); chiudi(); registra(); } }, 'pericolo') : null)));
+    h('div', { class: 'azioni' }, h('button', { class: 'primario' }, 'Salva'), annulla(), p && capo ? bottone('Elimina', () => { if (confirm(`Eliminare ${p.nome} e i suoi piani?`)) { stato.persone = stato.persone.filter(q => q !== p); stato.piani = stato.piani.filter(q => q.personaId !== p.id); stato.eventi = stato.eventi.map(e => ({ ...e, persone: e.persone.filter(i => i !== p.id), via: e.persone.length === 1 && e.persone[0] === p.id })).filter(e => !e.via).map(({ via, ...e }) => e); chiudi(); registra(); } }, 'pericolo') : null)));
 }
 function finestraImporta(p, testo = '') {
   const area = h('textarea', { value: testo, 'aria-label': 'Risposta di Claude', placeholder: 'Incolla qui la risposta' }), esito = h('div');
@@ -398,8 +389,8 @@ function finestraConferma(p, piani, testo) {
     h('div', { class: 'azioni' }, salvaBtn, bottone('Correggi il testo', () => finestraImporta(p, testo)), annulla()));
 }
 function finestraPiano(x) {
-  const p = stato.persone.find(q => q.id === x.personaId), sposta = h('input', { type: 'checkbox', checked: x.spostabile, onchange: e => { x.spostabile = e.target.checked; registra(); } });
-  apri(dettaglioPiano(x), h('div', { class: 'riga' }, h('label', {}, sposta, 'Le giornate si possono spostare nella settimana')), h('div', { class: 'azioni' }, annulla(), bottone('Elimina il piano', () => {
+  const p = stato.persone.find(q => q.id === x.personaId), sposta = h('input', { type: 'checkbox', checked: x.spostabile, disabled: !gestisce(), onchange: e => { x.spostabile = e.target.checked; registra(); } });
+  apri(dettaglioPiano(x), h('div', { class: 'riga' }, h('label', {}, sposta, 'Le giornate si possono spostare nella settimana')), h('div', { class: 'azioni' }, annulla(), !gestisce() ? null : bottone('Elimina il piano', () => {
     if (!confirm(`Eliminare "${x.nome}"?`)) return;
     stato.piani = stato.piani.filter(q => q !== x); p.pianoPerGiorno = p.pianoPerGiorno.map(g => (g === x.id ? null : g)); chiudi(); registra();
   }, 'pericolo')));
@@ -445,9 +436,18 @@ function scaricaBackup() {
   const url = URL.createObjectURL(new Blob([JSON.stringify(stato)], { type: 'application/json' }));
   const a = h('a', { href: url, download: `piano-alimentare-${oggi()}.json` }); a.click(); setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
+const locale = () => carica().stato;
+async function sostituisci(nuovo, fatto) {
+  // La condivisione la decide solo la persona: un backup non la cambia.
+  const condivisi = new Set(stato.persone.filter(p => p.condiviso).map(p => p.id));
+  for (const p of nuovo.persone) { delete p.condiviso; if (condivisi.has(p.id)) p.condiviso = true; }
+  stato = nuovo; if (!rete.casa) { registra(); return messaggio(fatto); }
+  stimeCondivise(); const inviati = rete.casa.registra(stato); disegna(); messaggio(navigator.onLine ? 'Invio in corso...' : 'Senza rete: partiranno appena torna');
+  if (await inviati) messaggio(fatto);
+}
 function ripristina(t) {
   let nuovo; try { nuovo = normalizza(JSON.parse(t)); } catch (e) { return messaggio('File non valido: ' + (e instanceof SyntaxError ? 'non è un backup' : e.message)); }
-  if (confirm('Sostituire tutti i dati di questo dispositivo con quelli del file?')) { stato = nuovo; registra(); messaggio('Dati ripristinati'); }
+  if (confirm(inCasa() ? 'Sostituire i dati di tutta la casa, per tutti, con quelli del file?' : 'Sostituire tutti i dati di questo dispositivo con quelli del file?')) sostituisci(nuovo, 'Dati ripristinati');
 }
 
 // ---------- Cornice ----------
@@ -462,14 +462,17 @@ function disegna() {
   $('titolo').textContent = titolo;
   const sposta = n => { vaiSettimana(aggiungiGiorni(settimana, n)); disegna(); }, attuale = settimana === lunediDi(oggi()), date = `${dataBreve(settimana)} - ${dataBreve(aggiungiGiorni(settimana, 6))}`;
   $('settimana').replaceChildren(...(scheda === 'persone' ? [] : [h('button', { type: 'button', class: 'freccia', 'aria-label': 'Settimana precedente', onclick: () => sposta(-7) }, '‹'), attuale ? h('span', {}, date) : h('button', { type: 'button', onclick: () => { vaiSettimana(lunediDi(oggi())); disegna(); } }, date, h('small', {}, 'Torna a oggi')), h('button', { type: 'button', class: 'freccia', 'aria-label': 'Settimana successiva', onclick: () => sposta(7) }, '›')]));
-  $('giorni').replaceChildren(...strisciaGiorni());
-  $('vista').replaceChildren(...[vista()].flat(Infinity).filter(Boolean));
+  $('giorni').replaceChildren(...(rete.fase === 'carico' ? [] : strisciaGiorni()));
+  const carico = rete.fase === 'carico' ? h('section', { class: 'scheda' }, h('h2', {}, 'Apro la casa'), h('p', { class: 'tenue' }, rete.guasto || !navigator.onLine ? 'Serve la connessione a Internet per la prima apertura. Riprova quando torna la rete.' : 'Carico i dati...')) : null, senzaRete = inCasa() && !carico && !navigator.onLine ? h('p', { class: 'avviso' }, 'Sei senza rete. Puoi continuare: le modifiche partiranno appena torna.') : null;
+  $('vista').replaceChildren(...[senzaRete, carico || vista()].flat(Infinity).filter(Boolean));
   $('schede').replaceChildren(...Object.entries(VISTE).map(([k, [t, , disegno]]) => h('button', { type: 'button', 'aria-current': k === scheda ? 'page' : null, onclick: () => { scheda = k; disegna(); scrollTo(0, 0); } }, icona(disegno), h('span', {}, t))));
   scrollTo(0, y);
   // Chi usa la tastiera o un lettore dello schermo non perde il punto in cui era.
   if (nome) [...qui.querySelectorAll(COMANDI)].map((e, i) => [Math.abs(i - fuoco), e]).filter(([, e]) => nomeDi(e) === nome).sort((a, b) => a[0] - b[0])[0]?.[1].focus({ preventScroll: true });
 }
-addEventListener('storage', e => { if (eChiave(e.key) && e.newValue) { stato = carica().stato; disegna(); } });
+addEventListener('storage', e => { if (eChiave(e.key) && e.newValue && !inCasa()) { stato = carica().stato; disegna(); } });
+avvia({ stato: () => stato, arriva, locale: () => { stato = locale(); disegna(); }, disegna });
+if (inCasa()) stato = vuoto();
 disegna();
 if (errore) messaggio(errore);
 navigator.storage?.persist?.();

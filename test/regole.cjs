@@ -1,28 +1,11 @@
-// Prova delle regole Firestore sull'emulatore ufficiale, senza dipendenze npm. Serve Java; l'emulatore si scarica la prima volta.
-const { spawn, execFileSync } = require('node:child_process'), fs = require('node:fs'), path = require('node:path'), os = require('node:os'), assert = require('node:assert/strict');
-const JAR = 'cloud-firestore-emulator-v1.19.8.jar', DIR = path.join(os.homedir(), '.cache/firebase/emulators'), FILE = path.join(DIR, JAR), PORTA = 8931, P = 'demo-piano';
-const RADICE = `projects/${P}/databases/(default)/documents`, URL_ = `http://127.0.0.1:${PORTA}/v1/${RADICE}`;
-const b64 = x => Buffer.from(JSON.stringify(x)).toString('base64url');
-const gettone = uid => (uid === 'owner' ? 'owner' : `${b64({ alg: 'none', typ: 'JWT' })}.${b64({ sub: uid, user_id: uid, aud: P, iss: `https://securetoken.google.com/${P}`, iat: 1, exp: 4102444800, firebase: { sign_in_provider: 'google.com', identities: {} } })}.`);
-const val = x => (x instanceof Date ? { timestampValue: x.toISOString() } : typeof x === 'string' ? { stringValue: x } : typeof x === 'boolean' ? { booleanValue: x } : typeof x === 'number' ? { doubleValue: x } : Array.isArray(x) ? { arrayValue: { values: x.map(val) } } : { mapValue: { fields: campi(x) } });
-const campi = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, val(v)]));
-async function chiama(uid, url, corpo, method = corpo ? 'POST' : 'GET') {
-  const r = await fetch(url, { method, headers: { 'content-type': 'application/json', ...(uid ? { authorization: 'Bearer ' + gettone(uid) } : {}) }, body: corpo && JSON.stringify(corpo) });
-  const t = await r.text(); if (![200, 403, 404].includes(r.status)) throw new Error(`${r.status} ${t.slice(0, 400)}`);
-  return r.status !== 403; // 404 = lettura permessa di un documento che non c'e'
-}
-const scrivi = (doc, dati, soloCampi, esiste) => ({ update: { name: `${RADICE}/${doc}`, fields: campi(dati) }, ...(soloCampi ? { updateMask: { fieldPaths: soloCampi } } : {}), ...(esiste == null ? {} : { currentDocument: { exists: esiste } }) });
-const invia = (uid, ...writes) => chiama(uid, `${URL_}:commit`, { writes });
-const crea = (uid, doc, dati) => invia(uid, scrivi(doc, dati, null, false)), cambia = (uid, doc, dati) => invia(uid, scrivi(doc, dati, Object.keys(dati), true)), togli = (uid, doc) => invia(uid, { delete: `${RADICE}/${doc}` });
-const leggi = (uid, doc) => chiama(uid, `${URL_}/${doc}`), elenca = (uid, dove, col, filtro) => chiama(uid, `${URL_}${dove && "/" + dove}:runQuery`, { structuredQuery: { from: [{ collectionId: col }], ...(filtro ? { where: { fieldFilter: { field: { fieldPath: filtro[0] }, op: 'EQUAL', value: val(filtro[1]) } } } : {}) } });
+// Prova delle regole Firestore sull'emulatore ufficiale.
+const assert = require('node:assert/strict'), { scrivi, invia, crea, cambia, togli, leggi, elenca, avvia } = require('./emulatore.cjs');
 
 (async () => {
-  if (!fs.existsSync(FILE)) { fs.mkdirSync(DIR, { recursive: true }); execFileSync('curl', ['-sfL', '-o', FILE + '.parte', 'https://storage.googleapis.com/firebase-preview-drop/emulator/' + JAR]); fs.renameSync(FILE + '.parte', FILE); }
-  const em = spawn('java', ['-jar', FILE, '--host', '127.0.0.1', '--port', String(PORTA), '--rules', path.join(__dirname, '..', 'firestore.rules'), '--project_id', P], { stdio: ['ignore', 'pipe', 'pipe'] });
-  let log = '', finito = false; em.on('exit', () => { finito = true; }); em.stdout.on('data', d => { log += d; }); em.stderr.on('data', d => { log += d; });
+  let ferma;
   let n = 0; const si = async (che, x) => { n++; assert.equal(await x, true, 'doveva essere permesso: ' + che); }, no = async (che, x) => { n++; assert.equal(await x, false, 'doveva essere negato: ' + che); };
   try {
-    for (let i = 0; ; i++) { try { await fetch(`http://127.0.0.1:${PORTA}/`); break; } catch { if (finito || i > 120) throw new Error('emulatore non partito\n' + log.slice(-1500)); await new Promise(r => setTimeout(r, 250)); } }
+    ferma = await avvia();
     const tra = g => new Date(Date.now() + g * 864e5), C = 'case/uno', D = 'case/due', cod = x => x.padEnd(24, 'x');
     // Anna: responsabile della casa uno. Lia: membro, persona "lia". Max: responsabile della casa due. Boss: amministratore. Tizio: nessuna casa.
     await invia('owner', scrivi('admin/boss', { ok: true }), scrivi(C, { nome: 'Uno' }), scrivi(D, { nome: 'Due' }),
@@ -65,5 +48,5 @@ const leggi = (uid, doc) => chiama(uid, `${URL_}/${doc}`), elenca = (uid, dove, 
     for (const d of [`${C}/piani/anna`, `${C}/persone/lia/privato/fisico`, `${D}/membri/max`]) await si('admin legge ' + d, leggi('boss', d)); await si('admin crea una casa', crea('boss', 'case/tre', { nome: 'Tre' })); await si('admin invita', crea('boss', `case/tre/inviti/${cod('t')}`, inv())); await no('admin non nomina altri admin dall\'app', crea('boss', 'admin/anna', { ok: true }));
     await si('proprio promemoria', crea('lia', 'utenti/lia', { casa: 'uno' })); await no('promemoria altrui', leggi('anna', 'utenti/lia'));
     console.log(`Regole: ${n} controlli superati`);
-  } catch (e) { console.error('FALLITO', e.message); process.exitCode = 1; } finally { em.kill(); }
+  } catch (e) { console.error('FALLITO', e.message); process.exitCode = 1; } finally { ferma?.(); }
 })();

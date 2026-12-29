@@ -28,7 +28,7 @@ button.pericolo { color: var(--rosso); } button:disabled { cursor: default; } bu
 :focus-visible { outline: 3px solid var(--verde); outline-offset: 2px; } header :focus-visible { outline-color: var(--punto); }
 .azioni { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
 .testa { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .testa h2, .testa h3 { margin: 0; }
-button.leggero { border: 0; background: none; color: var(--verde); padding: 8px 0 8px 12px; font-size: .95rem; }
+button.leggero { min-width: 44px; border: 0; background: none; color: var(--verde); padding: 8px 0 8px 12px; font-size: .95rem; }
 summary { min-height: 44px; padding: 10px 0; cursor: pointer; }
 svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
@@ -82,3 +82,6 @@ dialog:has(.fondo) { padding-bottom: 0; } dialog .fondo { position: sticky; bott
 @media (max-width: 700px) { dialog { width: 100vw; margin: auto 0 0; border-radius: 20px 20px 0 0; } }
 @media (prefers-reduced-motion: no-preference) { dialog[open] { animation: sali .18s ease-out; } @keyframes sali { from { transform: translateY(24px); opacity: .4; } } }
 #messaggio { position: fixed; inset: auto; margin: 0; border: 0; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: 92vw; background: var(--testo); color: var(--sfondo); padding: 12px 18px; border-radius: 12px; } #messaggio:empty { display: none; }
+/* Casa condivisa */
+.codice { font-family: ui-monospace, monospace; font-size: .95rem; background: var(--chiaro); border-radius: 10px; padding: 10px 12px; overflow-wrap: anywhere; user-select: all; }
+.voce { padding: 10px 0; } .riga .nome.voce::first-letter { text-transform: none; } .sotto { display: block; }

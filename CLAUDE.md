@@ -23,7 +23,9 @@ Web app in JavaScript senza dipendenze ne' build. Interfaccia e codice in italia
 - `js/formato.js`: formato del piano, controllo e richiesta da copiare in chat (`RICHIESTA`).
 - `js/motore.js`: menu (ricerca casuale con seme, quindi ripetibile), controllo finale, cotture da unire.
 - `js/abbinamenti.js`: dagli alimenti sciolti al piatto. Tabella `COPPIE` (carboidrato x secondo, da -2 a 2), verdure di stagione, alimenti concreti per le voci generiche (`concreti`), nome del piatto (`componi`).
-- `js/spesa.js`: liste. `js/stato.js`: salvataggio, unico file da cambiare per la sincronizzazione. `js/app.js`: interfaccia.
+- `js/spesa.js`: liste. `js/stato.js`: forma, controllo e salvataggio sul dispositivo. `js/app.js`: viste. `js/elementi.js`: elementi comuni della pagina.
+- `js/casa.js`: accesso, inviti, chi puo' fare cosa (solo per l'interfaccia: i permessi veri sono in `firestore.rules`). `js/nuvola.js`: unico file che parla con Firebase. `js/documenti.js`: da stato a documenti e ritorno, solo calcoli. `js/configurazione.js`: progetto Firebase (valori pubblici).
+- `js/firebase/`: librerie ufficiali copiate da `strumenti/firebase.js <versione>`, non modificare a mano. Si caricano solo quando si usa la casa condivisa.
 
 ## Interfaccia
 - Menu: un giorno alla volta, scelto dalla striscia nella testata (pallino = piatto adattato, barra rossa = da sistemare), oppure "Tutta la settimana" in forma compatta. Gli avvisi gravi sono sempre aperti; note e sostituzioni stanno in una riga richiudibile.
@@ -54,15 +56,24 @@ Web app in JavaScript senza dipendenze ne' build. Interfaccia e codice in italia
 - Minorenni: mai sotto la porzione CREA della loro eta', "dimagrire" non riduce nulla, "rimettersi in forma" (indicazione del dietologo, chiesta dall'utente) toglie il 5% solo con altezza e peso noti e non bassi (`riduzioneNegata`), niente calorie ne' peso a schermo. Non togliere queste protezioni.
 - Il menu non dipende da questi dati (esclusi da `firma`).
 
+## Casa condivisa
+- `registra()` in casa invia solo le differenze (`differenze`) fra lo stato e cio' che era stato letto (`base`): mai riscrivere documenti interi, un altro telefono puo' averli cambiati. Un giorno di menu di una persona, l'impronta e una spunta si scrivono interi (`intero`).
+- Le novita' in arrivo aspettano (`occupato`) se c'e' una finestra aperta o un testo iniziato: le finestre tengono riferimenti allo stato, che `arriva` sostituisce.
+- `p.riservato`: persona di cui non si leggono piano e misure. `aggiornato` non ne confronta il piano; le sue porzioni indicative vengono da `menu.persone.<id>.porzioni` (`stimeCondivise`), che non contengono peso, eta' o obiettivo.
+- Firestore rimescola l'ordine dei campi: confronti e impronte passano da forme ordinate (`canonico`, `ordina`). Gli elenchi si ordinano per id.
+- L'accesso usa la finestra (popup), non il redirect: su GitHub Pages il redirect non funziona perche' il dominio di accesso e' diverso.
+- All'uscita, o se si viene tolti dalla casa, la copia dei dati sul telefono viene cancellata.
+- Novita' nelle regole: vanno incollate di nuovo a mano nella console Firebase, altrimenti in rete restano le vecchie.
+
 ## Prove
-- Prima di ogni commit: `npm run versione` se e' cambiato un file dell'app, poi `npm test` e `npm run test:pagina`.
+- Prima di ogni commit: `npm run versione` se e' cambiato un file dell'app, poi `npm test`, `npm run test:pagina`, `npm run test:casa` (tre telefoni sull'emulatore, accesso finto) e, se cambiano le regole, `npm run test:regole`.
 
 ## Fasi
 1. Fatta: importazione tramite chat, profili, eventi, menu, spesa, dati locali.
-2. Da fare: login e sincronizzazione con Firestore (un solo progetto Firebase dedicato). Decisioni dell'utente:
+2. Fatta: accesso Google e sincronizzazione con Firestore (progetto `piano-alimentare-cc996`). Senza accesso l'app resta locale come prima. Decisioni dell'utente:
    - Dati divisi per "casa": persone, piani, menu, eventi, spesa e scorte propri. Le regole Firestore impediscono la lettura fra case diverse.
    - Un responsabile per casa gestisce i piani; un amministratore e' membro di tutte le case e passa dall'una all'altra.
-   - Nessuno mangia regolarmente in due case. Per l'ospite occasionale di un'altra casa serve un invito: toglie il pasto nella sua casa e lo aggiunge nell'altra, copiando solo porzioni e alimenti da evitare di quel pasto, non il piano.
+   - Nessuno mangia regolarmente in due case. Per l'ospite occasionale di un'altra casa serve un invito (DA FARE; per ora si usano gli eventi "ospiti" e "fuori"): toglie il pasto nella sua casa e lo aggiunge nell'altra, copiando solo porzioni e alimenti da evitare di quel pasto, non il piano.
    - Email dei membri solo in Firebase, mai nel repository.
    - Permessi (`firestore.rules`, prova `npm run test:regole`): amministratore = documento `admin/<uid>` creato solo dalla console; `responsabile` e `membro` in `case/<c>/membri/<uid>`, collegati a una persona. Si entra solo con un invito monouso che scade.
    - Il menu lo crea e lo rigenera solo il responsabile (o l'amministratore); il membro cambia solo i propri piatti. Se cambia gusti o allergie, l'app deve dire di chiedere al responsabile di rigenerare.

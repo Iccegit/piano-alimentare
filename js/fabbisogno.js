@@ -78,13 +78,16 @@ function voceDi(ing) {
   }
   return memoVoce.get(k);
 }
+/** Colonna di PORZIONI per eta'. */
+const fasciaDi = p => { const eta = etaDi(p); return eta >= 18 ? 0 : eta >= 15 ? 4 : eta >= 11 ? 3 : eta >= 7 ? 2 : 1; };
 /** Quantita' indicativa di un ingrediente senza quantita' nel piano; null se non si puo' dire. `cal` viene da `calibra`. */
 export function stima(ing, p, pasto, cal = STANDARD) {
-  if (ing.qta != null || ing.unita || !profiloCompleto(p)) return null;
+  const fascia = profiloCompleto(p) ? fasciaDi(p) : cal.fascia;
+  if (ing.qta != null || ing.unita || fascia == null) return null;
   const { voce, ruolo } = voceDi(ing);
   if (!voce) return null;
   const mezza = ruolo === 'proteina' && voce !== 'uova' && !PASTI_INTERI.has(pasto) ? 0.5 : 1;
-  const eta = etaDi(p), q = PORZIONI[voce][eta >= 18 ? 0 : eta >= 15 ? 4 : eta >= 11 ? 3 : eta >= 7 ? 2 : 1] ?? (eta >= 11 ? PORZIONI[voce][0] : null), unita = PORZIONI[voce][5] || 'g';
+  const q = PORZIONI[voce][fascia] ?? (fascia > 2 ? PORZIONI[voce][0] : null), unita = PORZIONI[voce][5] || 'g';
   if (q == null) return null;
   // Si adattano solo i carboidrati e i secondi: verdura, frutta, latte e condimenti restano alla porzione standard.
   // I cereali da colazione pesano poco e riempiono la tazza: si scostano la meta', come i secondi.
@@ -127,3 +130,7 @@ export function calibra(giorni, p) {
   for (let n = 0; n < 12; n++) { const m = (giu + su) / 2; if (conto(m).media < meta) giu = m; else su = m; }
   return conto(Math.round(su * 20) / 20);
 }
+/** Quello che serve agli altri della casa per cucinare e fare la spesa, senza eta', peso e obiettivo. */
+export const porzioniDi = (giorni, p) => { if (!profiloCompleto(p)) return null; const { carbo, proteina } = calibra(giorni, p); return { fascia: fasciaDi(p), carbo, proteina }; };
+/** Taratura per una persona: di chi non mostra le proprie misure si usa quella salvata nel menu. */
+export const taraturaDi = (menu, p) => (p.riservato ? menu.porzioni?.[p.id] : calibra(menu.giorni, p));

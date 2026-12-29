@@ -2,7 +2,7 @@ import test from 'node:test';
 import { componi, conIlResto, concreti } from '../js/abbinamenti.js';
 import assert from 'node:assert/strict';
 import { validaPiano, leggiRisposta, RICHIESTA, PASTI } from '../js/formato.js';
-import { generaMenu, verifica, lunediDi, aggiungiGiorni, frequenzeDi, alternative, cottureUnite, variantiDi, fuoriPiano, firma } from '../js/motore.js';
+import { generaMenu, verifica, lunediDi, aggiungiGiorni, frequenzeDi, alternative, cottureUnite, variantiDi, fuoriPiano, firma, aggiornato, stessoPiano } from '../js/motore.js';
 import { calcolaSpesa, periodi, quantita, formatta, quanto, presa } from '../js/spesa.js';
 import { ALLERGENI, appartiene, divieti, ingredienteVietato, nomeVietato, repartoDi, postoDi } from '../js/alimenti.js';
 import { chiave } from '../js/testo.js';
@@ -87,7 +87,7 @@ test('allergia: usa gli scambi, altrimenti propone, senza errori', () => {
 });
 test('allergia aggiunta dopo: il controllo la segnala sul menu vecchio', () => {
   const s = base(), m = generaMenu(s, S, 1); s.persone[0].allergeni = ['glutine'];
-  assert.ok(gravi(s, m).some(t => /contiene Glutine/.test(t))); assert.notEqual(firma(s, S), m.firma);
+  assert.ok(gravi(s, m).some(t => /contiene Glutine/.test(t))); assert.ok(!aggiornato(s, S, m));
 });
 test('non gradito: evitato se c\'e\' alternativa, altrimenti segnalato', () => {
   const s = base({ nonPiace: ['uova'] }, { nonPiace: ['uova', 'manzo'] }), m = generaMenu(s, S, 1);
@@ -214,15 +214,15 @@ test('McDonald\'s: totale, allergeni ignoti mai dati per buoni, firma invariata'
   assert.equal(nonAdatto({ ...PRODOTTI[0], allergeni: ['latte'] }, persona('x', null, { allergeni: ['lattosio'] })).length, 1);
   assert.deepEqual(previsto([{ ingredienti: [ing('merluzzo', { qta: 200 }), ing('barretta')] }]), { v: [142, 34, 0, 1], mancano: ['barretta'] });
   const s = base(); s.eventi = [{ id: 'e', nome: 'Mc', data: S, tipo: 'fuori', pasti: ['cena'], persone: [], ospiti: 0, comprare: [] }]; const f = firma(s, S);
-  s.eventi[0].ordini = { 'Anna|cena': { 'big-mac': 1 } }; assert.equal(firma(s, S), f); assert.deepEqual(normalizza(JSON.parse(JSON.stringify(s))).eventi, s.eventi);
+  s.eventi[0].ordini = { 'Anna|cena': { 'big-mac': 1 } }; assert.deepEqual(firma(s, S), f); assert.deepEqual(normalizza(JSON.parse(JSON.stringify(s))).eventi, s.eventi);
 });
 test('pranzo rapido: menu invariato, spesa ridotta, backup completo', () => {
   assert.deepEqual(MENU_RAPIDI.map(x => totale(x.ordine)), [{ v: [683, 30, 58, 35], sale: 2.6 }, { v: [549, 15, 64, 25], sale: 1.6 }]);
   for (const x of MENU_RAPIDI) assert.equal(righe(x.ordine).length, Object.keys(x.ordine).length);
   const s = base(), m = generaMenu(s, S, 1), id = s.persone[0].id, f = firma(s, S), somma = () => calcolaSpesa(s, S, m).flatMap(l => l.voci).reduce((n, v) => n + Object.values(v.q).reduce((a, b) => a + b, 0), 0), prima = somma();
   s.eventi = [{ id: 'r', nome: "McDonald's", data: S, tipo: 'fuori', pasti: ['pranzo'], persone: [id], ospiti: 0, comprare: [], rapido: true, ordini: { [id + '|pranzo']: { ...MENU_RAPIDI[0].ordine } } }];
-  assert.equal(firma(s, S), f); assert.ok(somma() < prima); assert.deepEqual(normalizza(JSON.parse(JSON.stringify(s))).eventi, s.eventi);
-  delete s.eventi[0].rapido; assert.notEqual(firma(s, S), f);
+  assert.deepEqual(firma(s, S), f); assert.ok(somma() < prima); assert.deepEqual(normalizza(JSON.parse(JSON.stringify(s))).eventi, s.eventi);
+  delete s.eventi[0].rapido; assert.notDeepEqual(firma(s, S), f);
 });
 test('avvisi: indicano piatti su cui si puo\' davvero intervenire', () => {
   const s = base({}, { nonPiace: ['pasta', 'pesce'] }), m = generaMenu(s, S, 1);
@@ -348,7 +348,7 @@ test('pasto libero: nota con le istruzioni, soddisfatta da un pasto fuori', () =
 test('date e backup', () => {
   assert.equal(lunediDi('2027-01-10'), S); assert.equal(lunediDi(S), S);
   const s = base(); s.menu[S] = generaMenu(s, S, 1);
-  assert.deepEqual(normalizza(JSON.parse(JSON.stringify(s))), s); assert.equal(firma(normalizza(JSON.parse(JSON.stringify(s))), S), s.menu[S].firma);
+  assert.deepEqual(normalizza(JSON.parse(JSON.stringify(s))), s); assert.deepEqual(firma(normalizza(JSON.parse(JSON.stringify(s))), S), s.menu[S].firma);
   assert.throws(() => normalizza({})); assert.throws(() => normalizza(null)); assert.equal(PASTI.length, 6);
 });
 test('tempo: quattro persone sotto 5 secondi', () => {
@@ -410,7 +410,7 @@ test('stime nella spesa: "circa" solo dove serve; il menu non cambia e il profil
   const s = conElenchi(); s.piani[0].menu.push({ giorno: null, pasto: 'merenda', componente: 'principale', opzioni: [{ nome: 'Pane', ingredienti: [cibo('pane')] }] });
   const prima = firma(s, S), m = generaMenu(s, S, 1), pane = () => calcolaSpesa(s, S, m).flatMap(l => l.voci).filter(v => v.nome === 'pane').map(v => quantita(v)).join();
   assert.doesNotMatch(pane(), /circa/); Object.assign(s.persone[0], { sesso: 'm', nascita: ANNO - 40, attivita: 'normale', obiettivo: 'mantenere', altezza: 175, peso: 70.5 });
-  assert.match(pane(), /circa \d+/); assert.equal(firma(s, S), prima);
+  assert.match(pane(), /circa \d+/); assert.deepEqual(firma(s, S), prima);
   const n = normalizza(JSON.parse(JSON.stringify(s))).persone[0]; assert.deepEqual([n.sesso, n.nascita, n.attivita, n.obiettivo, n.altezza, n.peso], ['m', ANNO - 40, 'normale', 'mantenere', 175, 70.5]);
   const cattivo = normalizza({ ...JSON.parse(JSON.stringify(s)), persone: [{ ...s.persone[0], sesso: 'constructor', nascita: '1980', attivita: 'x', obiettivo: 3, altezza: 0, peso: 'x' }] }).persone[0]; assert.ok(!('altezza' in cattivo) && !('peso' in cattivo)); assert.ok(!('sesso' in cattivo) && !('nascita' in cattivo) && !('attivita' in cattivo) && !('obiettivo' in cattivo));
 });

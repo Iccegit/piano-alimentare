@@ -318,14 +318,27 @@ export const voceMenu = (v, x) => (x
     ...(x.altroGiorno || x.scambi.length ? { differenza: differenza(x.originale, x.ingredienti) } : {}) }
   : { pasto: v.pasto, componente: v.componente, scoperto: true, motivi: v.motivi, ingredienti: [], scambi: [] });
 
-/** Impronta dei dati usati: se cambia, il menu salvato non e' piu' aggiornato. */
+/** Testo sempre uguale per dati uguali: Firestore non conserva l'ordine dei campi. */
+const canonico = x => (Array.isArray(x) ? `[${x.map(canonico)}]` : x && typeof x === 'object' ? `{${Object.keys(x).filter(k => x[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + canonico(x[k]))}}` : JSON.stringify(x ?? null));
+function impronta(x) { const s = canonico(x); let h = 5381; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36); }
+const perId = (a, b) => (a.id < b.id ? -1 : 1);
+/**
+ * Impronta dei dati usati, divisa per persona: chi non puo' vedere il piano di un altro confronta comunque il resto.
+ * I dati per le quantita' indicative non entrano: il menu non dipende da loro.
+ */
 export function firma(stato, settimana) {
-  const fine = aggiungiGiorni(settimana, 6);
-  // I dati per le quantita' indicative servono solo a stimare le quantita': il menu non cambia.
-  const s = JSON.stringify([7, stato.persone.map(({ sesso, nascita, attivita, obiettivo, altezza, peso, ...p }) => p), stato.piani, stato.eventi.filter(e => e.tipo === 'fuori' && !e.rapido && e.data >= settimana && e.data <= fine).map(({ ordini, ...e }) => e)]);
-  let h = 5381; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 33) ^ s.charCodeAt(i)) >>> 0;
-  return h.toString(36);
+  const fine = aggiungiGiorni(settimana, 6), eventi = stato.eventi.filter(e => e.tipo === 'fuori' && !e.rapido && e.data >= settimana && e.data <= fine).map(({ id, data, pasti, persone }) => ({ id, data, pasti, persone })).sort(perId);
+  return { v: 8, eventi: impronta(eventi), gusti: Object.fromEntries(stato.persone.map(p => [p.id, impronta([p.allergeni, p.altreAllergie || [], p.piace || [], p.nonPiace || [], p.pianoPerGiorno])])),
+    piani: Object.fromEntries(stato.persone.map(p => [p.id, impronta(stato.piani.filter(x => x.personaId === p.id).sort(perId))])) };
 }
+const uguali = (a, b, senza = []) => canonico(Object.entries(a || {}).filter(([k]) => !senza.includes(k)).sort()) === canonico(Object.entries(b || {}).filter(([k]) => !senza.includes(k)).sort());
+/** Vero se il menu e' stato calcolato con i dati di adesso. Dei piani che non si possono vedere non si sa nulla. */
+export function aggiornato(stato, settimana, menu) {
+  const f = firma(stato, settimana), m = menu.firma || {}, riservati = stato.persone.filter(p => p.riservato).map(p => p.id);
+  return m.v === f.v && m.eventi === f.eventi && uguali(m.gusti, f.gusti) && uguali(m.piani, f.piani, riservati);
+}
+/** I piatti di una persona si possono cambiare a mano finche' il suo piano e' quello usato per il menu. */
+export const stessoPiano = (stato, settimana, menu, id) => { const f = firma(stato, settimana); return menu.firma?.v === f.v && menu.firma.piani?.[id] === f.piani[id]; };
 
 /** Alternative per una voce gia' nel menu. */
 export function alternative(stato, menu, g, personaId, indice) {

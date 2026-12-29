@@ -2,7 +2,7 @@
 import { chiave, contiene } from './testo.js';
 import { repartoDi, postoDi, REPARTI } from './alimenti.js';
 import { eventiDi, saltato, aggiungiGiorni } from './motore.js';
-import { conStima, calibra } from './fabbisogno.js';
+import { conStima, taraturaDi } from './fabbisogno.js';
 import { DA_DEFINIRE } from './sostituti.js';
 import { PASTI } from './formato.js';
 
@@ -57,7 +57,7 @@ export function calcolaSpesa(stato, settimana, menu) {
     if (ing.nota) v.nota = ing.nota;
     lista.m.set(k, v);
   };
-  const cal = Object.fromEntries(stato.persone.map(p => [p.id, menu ? calibra(menu.giorni, p) : undefined]));
+  const cal = Object.fromEntries(stato.persone.map(p => [p.id, menu ? taraturaDi(menu, p) : undefined]));
   for (let g = 0; g < 7; g++) for (const pasto of PASTI) {
     const contati = new Set();
     for (const p of stato.persone) {
