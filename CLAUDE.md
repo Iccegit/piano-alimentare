@@ -65,6 +65,11 @@ Web app in JavaScript senza dipendenze ne' build. Interfaccia e codice in italia
 - Solo adulti sani che mantengono il peso: `baseNegata` esclude chi ha fino a 18 anni, obiettivi diversi e peso basso. La dichiarazione su malattie, gravidanza e disturbi alimentari e' obbligatoria e non viene salvata. Non togliere queste protezioni.
 - Caricare il piano di un professionista lo sostituisce. `base` lo assegna solo l'app: `validaPiano` lo scarta dai piani importati.
 
+## Calorie nel menu (`js/calorie.js`)
+- Per pasto e per giorno, mai per piatto (scelta dell'utente). Usano `energia`, quindi anche `SIMILE`: sempre "circa", o "almeno" se manca un dato; se mancano troppi dati non si scrive nulla.
+- Solo adulti con anno di nascita noto e non `riservato` (`calorieVisibili`): di chi non si conosce l'eta' non si mostrano, potrebbe essere minorenne. Non togliere questa protezione.
+- Un pasto fuori casa conta solo se c'e' un ordine McDonald's.
+
 ## Casa condivisa
 - `registra()` in casa invia solo le differenze (`differenze`) fra lo stato e cio' che era stato letto (`base`): mai riscrivere documenti interi, un altro telefono puo' averli cambiati. Un giorno di menu di una persona, l'impronta e una spunta si scrivono interi (`intero`).
 - Le novita' in arrivo aspettano (`occupato`) se c'e' una finestra aperta o un testo iniziato: le finestre tengono riferimenti allo stato, che `arriva` sostituisce.

@@ -47,7 +47,7 @@ details.avviso { padding: 0 14px; } details.avviso > summary { padding: 12px 0; 
 .piatto { display: block; position: relative; width: 100%; text-align: left; border: 0; border-top: 1px solid var(--riga); border-radius: 0; background: none; padding: 10px 24px 10px 0; min-height: 44px; overflow-wrap: anywhere; }
 .piatto b { font-weight: 600; } .piatto > b { font-size: 1.05rem; } .piatto span { display: block; } .piatto .di { display: inline; font-weight: 600; color: var(--testo); }
 button.piatto:not(:disabled)::after { content: ''; position: absolute; right: 4px; top: 20px; width: 8px; height: 8px; border: solid var(--tenue); border-width: 2px 2px 0 0; transform: rotate(45deg); }
-.composto { border-top: 1px solid var(--riga); padding-top: 10px; } .testa + .composto { border-top: 0; padding-top: 2px; } .composto h4 { margin: 0 0 6px; font-size: 1.15rem; line-height: 1.3; } .composto h4 span { display: block; font-size: .9rem; font-weight: 400; }
+.composto { border-top: 1px solid var(--riga); padding-top: 10px; } .testa + .composto, .calorie + .composto { border-top: 0; padding-top: 2px; } .composto h4 { margin: 0 0 6px; font-size: 1.15rem; line-height: 1.3; } .composto h4 span { display: block; font-size: .9rem; font-weight: 400; }
 .composto .piatto { padding: 8px 24px 8px 12px; border-top: 0; border-left: 3px solid var(--riga); } .composto .piatto > b { font-size: 1rem; font-weight: 500; } .composto .piatto::after { top: 17px; } .piatto .bene { color: var(--verde); font-size: .9rem; }
 .piatto .proposta { color: var(--verde); font-size: .9rem; } .piatto .rilevante { color: var(--ambra); font-size: .9rem; } .piatto .segno { font-size: .9rem; background: var(--ambra-ch); border-radius: 8px; padding: 4px 8px; margin-top: 4px; } .piatto .segno.grave { background: var(--rosso-ch); }
 .piatto.attuale { background: var(--chiaro); border: 0; border-radius: 12px; padding: 10px 12px; margin: 6px 0; }
@@ -86,3 +86,4 @@ dialog:has(.fondo) { padding-bottom: 0; } dialog .fondo { position: sticky; bott
 .codice { font-family: ui-monospace, monospace; font-size: .95rem; background: var(--chiaro); border-radius: 10px; padding: 10px 12px; overflow-wrap: anywhere; user-select: all; }
 .voce { padding: 10px 0; } .riga .nome.voce::first-letter { text-transform: none; } .sotto { display: block; }
 #novita { max-width: 720px; margin: 0 auto; padding: 0 16px; } .novita { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.calorie, .compatto .calorie { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0 0 6px; font-size: .9rem; color: var(--tenue); } .calorie.totale { font-weight: 600; color: var(--testo); }

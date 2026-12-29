@@ -15,6 +15,7 @@ import { righe, totale, nonAdatto, daVerificare, previsto } from './fuori.js';
 import { FONTE } from './nutrienti.js';
 import { PIANO_GIORNI, PIANO_OPZIONI } from './esempio.js';
 import { menuBase, baseNegata, FONTE_BASE } from './base.js';
+import { calorieVisibili, caloriePasto, sommaCalorie, testoCalorie } from './calorie.js';
 
 const oggi = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
 const MESI = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
@@ -139,16 +140,32 @@ function strisciaGiorni() {
   });
 }
 const eventiDelGiorno = g => stato.eventi.filter(e => e.data === aggiungiGiorni(settimana, g) && !e.rapido).map(e => h('span', { class: 'tenue' }, 'Evento: ' + e.nome));
+/** Calorie di una persona in un pasto: null se non si possono dire, undefined se quel pasto non c'e' o e' fuori casa senza un ordine. */
+function calorieDi(m, g, pasto, p) {
+  const voci = (m.giorni[g]?.[p.id]?.voci || []).filter(v => v.pasto === pasto); if (!voci.length) return undefined;
+  if (!saltato(stato, settimana, g, pasto, p.id)) return caloriePasto(voci.map(v => vistaDi(v, p)));
+  const ordine = eventoFuori(g, pasto, p.id)?.ordini?.[p.id + '|' + pasto]; return righe(ordine).length ? { kcal: totale(ordine).v[0], parziale: false } : undefined;
+}
+/** Una voce per persona, con il nome solo se in casa sono in piu' di uno. */
+const rigaCalorie = (classe, di) => { const t = stato.persone.filter(calorieVisibili).map(p => [p, di(p)]).filter(([, c]) => c).map(([p, c]) => h('span', {}, `${stato.persone.length > 1 ? p.nome + ': ' : ''}${testoCalorie(c)}`)); return t.length ? h('span', { class: 'calorie ' + classe }, t) : null; };
+const caloriePastoRiga = (m, g, pasto) => rigaCalorie('', p => calorieDi(m, g, pasto, p));
+const calorieGiorno = (m, g) => rigaCalorie('totale', p => sommaCalorie(PASTI.map(x => calorieDi(m, g, x, p)).filter(x => x !== undefined)));
+/** Spiega i numeri e che cosa non contano. */
+function notaCalorie(m, g) {
+  const visibili = stato.persone.filter(calorieVisibili), senzaAnno = stato.persone.filter(p => !p.riservato && etaDi(p) == null && puoPiatti(p.id)), fuori = visibili.filter(p => PASTI.some(x => saltato(stato, settimana, g, x, p.id) && calorieDi(m, g, x, p) === undefined && (m.giorni[g]?.[p.id]?.voci || []).some(v => v.pasto === x)));
+  const t = [visibili.length ? 'Calorie approssimate, da valori medi per alimenti crudi. "Almeno" vuol dire che di qualche alimento manca il dato o la quantità.' : null, fuori.length ? 'I pasti fuori casa senza un ordine non sono contati.' : null, senzaAnno.length ? `Per vedere le calorie di ${senzaAnno.map(p => p.nome).join(' e ')} serve l'anno di nascita, in Persone > Modifica.` : null].filter(Boolean);
+  return t.length ? h('p', { class: 'tenue' }, t.join(' ')) : null;
+}
 function vistaGiorno(m, g, segni) {
   const data = aggiungiGiorni(settimana, g), pasti = PASTI.map(pasto => vistaPasto(m, g, pasto, segni)).filter(Boolean);
   return h('section', { class: 'giorno', id: 'giorno' + g }, h('div', { class: 'testa' }, h('h2', {}, `${GIORNI[g]} ${dataBreve(data)}`, data === oggi() ? h('span', { class: 'pillola' }, 'Oggi') : null), bottone('Tutta la settimana', () => { giorno = { ...giorno, tutti: true }; disegna(); scrollTo(0, 0); }, 'leggero')),
-    eventiDelGiorno(g), pasti.length ? pasti : h('p', { class: 'scheda' }, 'Il piano non prevede pasti per questo giorno.'));
+    calorieGiorno(m, g), eventiDelGiorno(g), pasti.length ? [pasti, notaCalorie(m, g)] : h('p', { class: 'scheda' }, 'Il piano non prevede pasti per questo giorno.'));
 }
 /** Nella vista della settimana bastano i nomi, senza numero dell'opzione e precisazioni fra parentesi. */
 const breve = t => { const s = t.replace(/^opzione\s*\d+\s*:\s*/i, '').replace(/\s*\([^)]*\)/g, '') || t; return s[0].toUpperCase() + s.slice(1); };
 function vistaCompatta(m, g) {
   const data = aggiungiGiorni(settimana, g);
-  return h('button', { type: 'button', class: 'scheda compatto' + (data === oggi() ? ' oggi' : ''), onclick: () => vaiGiorno(g) }, h('b', {}, `${GIORNI[g]} ${dataBreve(data)}`), eventiDelGiorno(g), PASTI.map(pasto => {
+  return h('button', { type: 'button', class: 'scheda compatto' + (data === oggi() ? ' oggi' : ''), onclick: () => vaiGiorno(g) }, h('b', {}, `${GIORNI[g]} ${dataBreve(data)}`), calorieGiorno(m, g), eventiDelGiorno(g), PASTI.map(pasto => {
     const { piatti, fuori } = piattiDi(m, g, pasto), nomi = [...fuori.map(x => `${x.p.nome} fuori`), ...gruppiDi(m, g, pasto, piatti).flatMap((x, _, tutti) => (x.nome && tutti.length > 1 ? `${[...x.persone].join(', ')}: ${x.nome}` : x.nome) ?? x.piatti.map(y => (y.v.scoperto ? 'da scegliere' : breve(titolo(y.v)))))];
     return nomi.length ? h('span', { class: 'pasto' }, h('span', { class: 'tenue' }, NOMI_PASTI[pasto]), h('span', {}, nomi.join(', '))) : null;
   }));
@@ -186,7 +203,7 @@ function vistaPasto(m, g, pasto, segni) {
   const di = (nomi, testo, uno) => (stato.persone.length > 1 && !uno ? h('span', { class: 'di' }, nomi.join(', ') + (testo ? ': ' : '')) : null), segniDi = c => segni.get(`${g}|${c.p.id}|${c.i}`) || [];
   // Stesse quantita' e niente da segnalare: una riga sola per piu' persone.
   const unite = chi => { const r = []; for (const c of chi) { const testo = c.v.scoperto ? 'il piano prevede solo piatti con ' + c.v.motivi.join(', ') : sotto(vistaDi(c.v, c.p)), sola = 'differenza' in c.v || c.v.scoperto || segniDi(c).length > 0, uguale = !sola && r.find(x => !x.sola && x.testo === testo); if (uguale) uguale.nomi.push(c.p.nome); else r.push({ c, testo, sola, nomi: [c.p.nome] }); } return r; };
-  return h('div', { class: 'scheda' }, h('div', { class: 'testa' }, h('h3', {}, NOMI_PASTI[pasto]), pasto === 'pranzo' && g < 5 && piatti.length ? bottone("Pranzo da McDonald's", () => finestraRapida(g), 'leggero') : null),
+  return h('div', { class: 'scheda' }, h('div', { class: 'testa' }, h('h3', {}, NOMI_PASTI[pasto]), pasto === 'pranzo' && g < 5 && piatti.length ? bottone("Pranzo da McDonald's", () => finestraRapida(g), 'leggero') : null), caloriePastoRiga(m, g, pasto),
     fuori.map(({ p, voci }) => {
       const e = eventoFuori(g, pasto, p.id), ordine = e.ordini?.[p.id + '|' + pasto], r = righe(ordine);
       return h('button', { type: 'button', class: 'piatto', onclick: () => finestraMc(e, p, pasto, voci) }, h('b', {}, `Fuori: ${p.nome}`),

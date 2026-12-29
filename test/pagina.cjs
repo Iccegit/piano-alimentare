@@ -117,6 +117,14 @@ const PORTA = 8137, URL_ = `http://localhost:${PORTA}/`, FOTO = process.env.FOTO
       await scheda('Persone'); await btn('Carica un piano').click(); await p.getByLabel('Risposta di Claude').fill(JSON.stringify({ nome: 'Piano vero', menu: [{ pasto: 'cena', opzioni: [{ nome: 'riso', ingredienti: [{ alimento: 'riso', qta: 80, unita: 'g' }] }] }] })); await btn('Controlla').click(); await p.getByLabel(/Ho confrontato/).check(); await btn('Salva il piano').click();
       await p.locator('#vista').getByText('Piano vero').waitFor(); assert.equal(await p.getByText('Menu di base (non').count(), 0); assert.match(await p.locator('#vista').innerText(), /Lun, Mar, Mer, Gio, Ven, Sab, Dom/);
     });
+    await passo('calorie per pasto e per giorno: solo adulti con anno di nascita', async () => {
+      await scheda('Persone'); await btn('Cancella tutto').click(); await btn('Prova con un esempio').first().click(); await scheda('Menu'); await giorno(0); const cal = p.locator('#vista .calorie');
+      assert.equal(await cal.count(), 0, 'calorie senza anno di nascita'); await p.getByText(/Per vedere le calorie di Anna/).waitFor();
+      const anno = async (n, eta) => { await scheda('Persone'); await p.locator('section.scheda', { hasText: n }).getByRole('button', { name: 'Modifica' }).click(); await p.getByLabel('Anno di nascita').fill(String(new Date().getFullYear() - eta)); await btn('Salva').click(); };
+      await anno('Anna (esempio)', 40); await anno('Marco (esempio)', 16); await scheda('Menu'); const testi = await cal.allInnerTexts(); assert.ok(testi.length >= 4); assert.ok(testi.every(t => /^Anna \(esempio\): (circa|almeno) \d+ kcal$/.test(t)), testi.join(' / ')); assert.equal(await p.getByText(/Per vedere le calorie/).count(), 0);
+      const n = t => Number(t.match(/(\d+) kcal/)[1]), somma = testi.slice(1).reduce((x, t) => x + n(t), 0); assert.ok(Math.abs(n(testi[0]) - somma) <= 30, 'il totale non e\' la somma dei pasti');
+      await anno('Marco (esempio)', 35); await scheda('Menu'); assert.match(await cal.first().innerText(), /Anna[^]*Marco/); await foto('calorie'); await btn('Tutta la settimana').click(); assert.equal(await cal.count(), 7); await foto('calorie-settimana');
+    });
     await passo('versione nuova: avviso e pulsante, non alla prima visita', async () => {
       // Una copia dell'app servita a parte, che si puo' cambiare mentre la pagina e' aperta.
       const fs = require('node:fs'), copia = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'piano-')), qui = path.join(__dirname, '..'), altra = PORTA + 100;

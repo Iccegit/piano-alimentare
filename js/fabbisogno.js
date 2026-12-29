@@ -99,7 +99,8 @@ export const conStima = (ing, p, pasto, cal) => { const s = stima(ing, p, pasto,
 // ---------- porzioni tarate sul totale del menu ----------
 /** Misure di casa in grammi, dalla tabella 9.1 del CREA. Servono solo al conto dell'energia, non compaiono mai. */
 const MISURE = [['tazza', 'latte', 250], ['vasetto', 'yogurt', 125], ['vasetto', 'kefir', 125], ['cucchiaio', 'olio', 10], ['cucchiaino', 'miele', 10], ['cucchiaino', 'marmellata', 10], ['cucchiaino', 'crema', 15], ['cucchiaino', 'burro di arachidi', 15],
-  ['cucchiaio', 'fiocchi', 5.5], ['cucchiaio', 'semi', 10], ['manciata', 'frutta secca', 30], ['manciata', 'noci', 30], ['manciata', 'mandorle', 30], ['fetta', 'pane', 50], ['pz', 'fette biscottate', 8.5], ['pacchetto', 'cracker', 30]];
+  ['cucchiaio', 'fiocchi', 5.5], ['cucchiaio', 'semi', 10], ['manciata', 'frutta secca', 30], ['manciata', 'noci', 30], ['manciata', 'mandorle', 30], ['fetta', 'pane', 50], ['pz', 'fette biscottate', 8.5], ['pacchetto', 'cracker', 30],
+  ['pz', 'noci', 4], ['pz', 'mandorle', 1.7], ['pz', 'nocciole', 1.7]]; // tabella 9.1: 30 g sono 7-8 noci o 15-20 mandorle o nocciole
 const peso = i => grammi(i) ?? (i.qta == null ? null : (m => (m ? m[2] * (i.qtaMin ? (i.qtaMin + i.qta) / 2 : i.qta) : null))(MISURE.find(([u, n]) => u === i.unita && contiene(i.alimento, n))));
 /** Alimento della tabella CREA che rappresenta gli altri dello stesso tipo, quando il loro dato manca. */
 const SIMILE = { pasta: 'pasta', pastafresca: 'pasta', gnocchi: 'gnocchi', patate: 'patate', pane: 'pane', secco: 'fette biscottate', cereali: 'fiocchi di avena', carne: 'manzo magro', affettati: 'prosciutto crudo', pesce: 'orata', conserva: 'tonno', uova: 'uovo', legumi: 'ceci in scatola', legumisecchi: 'ceci secchi', soia: 'tofu',
