@@ -2,7 +2,8 @@ import { $, h, icona, bottone, campo, spunte, lette, elenco, messaggio, apri, ch
 import { rete, avvia, inCasa, gestisce, sonoIo, puoPiatti, sezioneCasa } from './casa.js';
 import { carica, salva, vuoto, normalizza, nuovoId, eChiave, profilo } from './stato.js';
 import { leggiRisposta, validaPiano, RICHIESTA, GIORNI, PASTI, NOMI_PASTI } from './formato.js';
-import { ALLERGENI, REPARTI, POSTI } from './alimenti.js';
+import { ALLERGENI, REPARTI, POSTI, codiceAllergene } from './alimenti.js';
+import { separa, sconosciuti } from './gusti.js';
 import { generaMenu, verifica, aggiornato, stessoPiano, alternative, cottureUnite, lunediDi, aggiungiGiorni, saltato, eventiDi, fuoriPiano, pianiDi } from './motore.js';
 import { componi, conIlResto } from './abbinamenti.js';
 import { fabbisogno, conMisure, riduzioneNegata, traguardo, taraturaDi, porzioniDi, conStima, etaDi, minorenne, SESSI, ATTIVITA, OBIETTIVI } from './fabbisogno.js';
@@ -310,10 +311,11 @@ function profiloDi(p, piani) {
 function vistaPersone() {
   return [
     stato.persone.map(p => {
-      const piani = pianiDi(stato, p), all = [...p.allergeni.map(a => ALLERGENI[a].nome), ...p.altreAllergie];
+      const piani = pianiDi(stato, p), all = [...p.allergeni.map(a => ALLERGENI[a].nome), ...p.altreAllergie], dubbi = sconosciuti([...p.altreAllergie, ...p.nonPiace], piani);
       return h('section', { class: 'scheda' }, h('h2', {}, p.nome),
         h('p', {}, h('b', {}, 'Allergie: '), all.join(', ') || 'nessuna indicata'),
         p.piace.length ? h('p', { class: 'tenue' }, 'Sì: ' + p.piace.join(', ')) : null, p.nonPiace.length ? h('p', { class: 'tenue' }, 'No: ' + p.nonPiace.join(', ')) : null,
+        dubbi.length ? h('p', { class: 'avviso' + (dubbi.some(d => p.altreAllergie.includes(d)) ? ' grave' : '') }, `Non riconosco: ${dubbi.join(', ')}. Così non viene escluso nulla: controlla come è scritto e separa gli alimenti con una virgola.`) : null,
         profiloDi(p, piani),
         piani.map(x => h('button', { type: 'button', class: 'piatto', onclick: () => finestraPiano(x) }, h('b', {}, x.nome), h('span', { class: 'tenue' }, x.menu.length ? 'Giorni: ' + (GIORNI.filter((_, g) => p.pianoPerGiorno[g] === x.id).map(g => g.slice(0, 3)).join(', ') || 'nessuno, assegnalo da Modifica') : 'Solo regole, valgono sempre'))),
         sonoIo(p.id) ? h('div', { class: 'riga' }, h('label', {}, h('input', { type: 'checkbox', checked: p.condiviso, onchange: e => { if (e.target.checked) p.condiviso = true; else delete p.condiviso; registra(); } }), h('span', { class: 'voce' }, 'Mostra a tutta la casa il mio piano, le mie misure e il mio obiettivo'))) : null,
@@ -338,7 +340,7 @@ function finestraPersona(p) {
   const giorni = piani.length ? GIORNI.map((g, i) => h('select', { 'aria-label': 'Piano di ' + g }, h('option', { value: '' }, 'Nessun piano'), piani.map(q => h('option', { value: q.id, selected: x.pianoPerGiorno[i] === q.id }, q.nome)))) : [];
   apri(h('form', { onsubmit: e => {
     e.preventDefault(); if (!nome.value.trim()) return;
-    const nuovo = { ...x, id: x.id || nuovoId(), nome: nome.value.trim(), allergeni: lette(all), altreAllergie: elenco(altre.value), piace: elenco(si.value), nonPiace: elenco(no.value), pianoPerGiorno: giorni.length ? giorni.map(s => s.value || null) : x.pianoPerGiorno };
+    const nuovo = { ...x, id: x.id || nuovoId(), nome: nome.value.trim(), allergeni: lette(all), altreAllergie: separa([altre.value]).filter(a => !lette(all).includes(codiceAllergene(a))), piace: separa([si.value]), nonPiace: separa([no.value]), pianoPerGiorno: giorni.length ? giorni.map(s => s.value || null) : x.pianoPerGiorno };
     for (const k of ['sesso', 'nascita', 'attivita', 'obiettivo', 'altezza', 'peso']) delete nuovo[k];
     Object.assign(nuovo, profilo({ sesso: sesso.value, nascita: nascita.value ? Number(nascita.value) : null, attivita: vita.value, obiettivo: meta.value, altezza: Number(altezza.value), peso: Number(peso.value) }));
     if (p) stato.persone[stato.persone.indexOf(p)] = nuovo; else stato.persone.push(nuovo);

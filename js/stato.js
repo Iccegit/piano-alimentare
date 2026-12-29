@@ -1,6 +1,7 @@
 // Dati dell'app: forma, controllo e salvataggio sul dispositivo. La casa condivisa sta in documenti.js e nuvola.js.
 import { validaPiano } from './formato.js';
-import { ALLERGENI, POSTI } from './alimenti.js';
+import { ALLERGENI, POSTI, codiceAllergene } from './alimenti.js';
+import { separa } from './gusti.js';
 import { SESSI, ATTIVITA, OBIETTIVI } from './fabbisogno.js';
 const CHIAVE = 'piano-alimentare';
 export const nuovoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -25,7 +26,7 @@ export const profilo = p => ({ ...(Object.hasOwn(SESSI, p.sesso) ? { sesso: p.se
 export function normalizza(d) {
   if (ogg(d).v !== 1 || !Array.isArray(d.persone) || !Array.isArray(d.piani)) throw new Error('Il file non è un backup di questa app');
   const s = vuoto();
-  s.persone = d.persone.filter(p => p && typeof p.id === 'string').map(p => ({ id: p.id, nome: String(p.nome || 'Senza nome'), allergeni: testi(p.allergeni).filter(a => Object.hasOwn(ALLERGENI, a)), altreAllergie: testi(p.altreAllergie), piace: testi(p.piace), nonPiace: testi(p.nonPiace), pianoPerGiorno: Array.from({ length: 7 }, (_, i) => (typeof p.pianoPerGiorno?.[i] === 'string' ? p.pianoPerGiorno[i] : null)), ...profilo(p), ...(p.condiviso === true ? { condiviso: true } : {}) }));
+  s.persone = d.persone.filter(p => p && typeof p.id === 'string').map(p => ({ id: p.id, nome: String(p.nome || 'Senza nome'), allergeni: testi(p.allergeni).filter(a => Object.hasOwn(ALLERGENI, a)), altreAllergie: separa(testi(p.altreAllergie)).filter(a => !testi(p.allergeni).includes(codiceAllergene(a))), piace: separa(testi(p.piace)), nonPiace: separa(testi(p.nonPiace)), pianoPerGiorno: Array.from({ length: 7 }, (_, i) => (typeof p.pianoPerGiorno?.[i] === 'string' ? p.pianoPerGiorno[i] : null)), ...profilo(p), ...(p.condiviso === true ? { condiviso: true } : {}) }));
   const ids = new Set(s.persone.map(p => p.id));
   for (const p of d.piani) {
     const { piano, errori } = validaPiano({ ...p, menu: arr(p?.menu).map(m => ({ ...m, giorno: typeof m?.giorno === 'number' ? ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'][m.giorno] : null })) });
