@@ -1,0 +1,79 @@
+rules_version = '2';
+// Permessi dell'app. Ogni casa e' separata. Provate da test/regole.cjs: non modificarle senza rifare le prove.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function accesso() { return request.auth != null; }
+    // L'amministratore si nomina solo dalla console Firebase (documento admin/<uid>), mai dall'app.
+    function admin() { return accesso() && exists(/databases/$(database)/documents/admin/$(request.auth.uid)); }
+
+    match /admin/{uid} { allow get: if accesso() && request.auth.uid == uid; }
+    // Promemoria personale: in quali case entrare. Non da' alcun permesso.
+    match /utenti/{uid} { allow read, write: if accesso() && request.auth.uid == uid; }
+
+    match /case/{c} {
+      function via(uid) { return /databases/$(database)/documents/case/$(c)/membri/$(uid); }
+      function membro() { return accesso() && exists(via(request.auth.uid)); }
+      function dentro() { return membro() || admin(); }
+      function capo() { return admin() || (membro() && get(via(request.auth.uid)).data.ruolo == 'responsabile'); }
+      function mia(pid) { return membro() && get(via(request.auth.uid)).data.personaId == pid; }
+      // La persona ha scelto di mostrare piano e misure agli altri della casa.
+      function condivisa(pid) { return membro() && get(/databases/$(database)/documents/case/$(c)/persone/$(pid)).data.get('condiviso', false) == true; }
+      function cambia() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+      allow get: if dentro();
+      allow list, create, delete: if admin();
+      allow update: if capo();
+
+      match /membri/{uid} {
+        function invito() { return /databases/$(database)/documents/case/$(c)/inviti/$(request.resource.data.invito); }
+        // Si entra solo con un invito valido, usato nello stesso momento, con il ruolo e la persona scritti li'.
+        function conInvito() {
+          return accesso() && request.auth.uid == uid
+            && request.resource.data.keys().hasOnly(['ruolo', 'personaId', 'nome', 'invito'])
+            && request.resource.data.invito is string && exists(invito())
+            && get(invito()).data.usato == '' && get(invito()).data.scade > request.time
+            && request.resource.data.ruolo == get(invito()).data.ruolo
+            && request.resource.data.personaId == get(invito()).data.personaId
+            && getAfter(invito()).data.usato == uid;
+        }
+        allow read: if dentro();
+        allow create: if conInvito();
+        allow update: if capo() && cambia().hasOnly(['ruolo', 'personaId', 'nome']) && request.resource.data.ruolo in ['responsabile', 'membro'];
+        allow delete: if capo();
+      }
+      match /inviti/{codice} {
+        allow get: if accesso(); // serve conoscere il codice, lungo e casuale
+        allow list, delete: if capo();
+        allow create: if capo() && codice.size() >= 20
+          && request.resource.data.keys().hasOnly(['ruolo', 'personaId', 'scade', 'usato'])
+          && request.resource.data.ruolo in ['responsabile', 'membro'] && request.resource.data.personaId is string && request.resource.data.usato == ''
+          && request.resource.data.scade is timestamp && request.resource.data.scade < request.time + duration.value(8, 'd');
+        allow update: if accesso() && resource.data.usato == '' && request.resource.data.usato == request.auth.uid
+          && cambia().hasOnly(['usato']) && !exists(via(request.auth.uid)) && existsAfter(via(request.auth.uid));
+      }
+
+      // Nome, gusti e allergie: li vede tutta la casa, perche' chi cucina deve conoscerli.
+      match /persone/{pid} {
+        allow read: if dentro();
+        allow create: if capo() && request.resource.data.get('condiviso', false) == false;
+        allow delete: if capo();
+        // "condiviso" lo decide solo la persona stessa.
+        allow update: if (capo() && !cambia().hasAny(['condiviso']))
+          || (mia(pid) && cambia().hasOnly(['piace', 'nonPiace', 'allergeni', 'altreAllergie', 'condiviso']))
+          || (capo() && mia(pid));
+        match /privato/{voce} {
+          allow read: if capo() || mia(pid) || condivisa(pid);
+          // "fisico": sesso, nascita, stile di vita, altezza, peso. "obiettivo": solo il responsabile.
+          allow write: if (capo() && voce in ['fisico', 'obiettivo']) || (mia(pid) && voce == 'fisico');
+        }
+      }
+      match /piani/{id} {
+        allow read: if capo() || mia(resource.data.personaId) || condivisa(resource.data.personaId);
+        allow write: if capo();
+      }
+      match /menu/{settimana} { allow read, create, update: if dentro(); allow delete: if capo(); }
+      match /spesa/{id} { allow read, create, update: if dentro(); allow delete: if capo(); }
+      match /eventi/{id} { allow read, write: if dentro(); }
+    }
+  }
+}

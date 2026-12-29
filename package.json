@@ -5,6 +5,7 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "test:pagina": "node test/pagina.cjs",
+    "test:regole": "node test/regole.cjs",
     "versione": "node strumenti/versione.js",
     "avvia": "node strumenti/server.js"
   }

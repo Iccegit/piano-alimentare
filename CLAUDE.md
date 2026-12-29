@@ -64,4 +64,8 @@ Web app in JavaScript senza dipendenze ne' build. Interfaccia e codice in italia
    - Un responsabile per casa gestisce i piani; un amministratore e' membro di tutte le case e passa dall'una all'altra.
    - Nessuno mangia regolarmente in due case. Per l'ospite occasionale di un'altra casa serve un invito: toglie il pasto nella sua casa e lo aggiunge nell'altra, copiando solo porzioni e alimenti da evitare di quel pasto, non il piano.
    - Email dei membri solo in Firebase, mai nel repository.
+   - Permessi (`firestore.rules`, prova `npm run test:regole`): amministratore = documento `admin/<uid>` creato solo dalla console; `responsabile` e `membro` in `case/<c>/membri/<uid>`, collegati a una persona. Si entra solo con un invito monouso che scade.
+   - Il membro gestisce menu, spesa, eventi, i propri gusti, allergie e misure; vede ma non cambia il proprio piano e obiettivo; non cancella persone e non invita. Piano, misure e obiettivo degli altri li vede solo se la persona ha attivato `condiviso`, che nessun altro puo' attivare al suo posto.
+   - Nome, gusti, allergie e menu li vede tutta la casa: servono a chi cucina. Un membro senza il piano di un altro puo' rigenerare solo la propria parte del menu.
+   - Le regole vanno incollate a mano nella console Firebase: il repository non le pubblica.
 3. Fatta: pubblicazione su GitHub Pages dal ramo `main` (https://iccegit.github.io/piano-alimentare/). Ogni push su `main` va online.
