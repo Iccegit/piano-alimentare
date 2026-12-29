@@ -71,7 +71,17 @@ service cloud.firestore {
         allow read: if capo() || mia(resource.data.personaId) || condivisa(resource.data.personaId);
         allow write: if capo();
       }
-      match /menu/{settimana} { allow read, create, update: if dentro(); allow delete: if capo(); }
+      // { mese, ..., persone: { <idPersona>: piatti della settimana } }. Lo genera il responsabile; ogni membro cambia solo i propri piatti.
+      match /menu/{settimana} {
+        function miaParte() {
+          return cambia().hasOnly(['persone'])
+            && request.resource.data.persone.diff(resource.data.persone).changedKeys().hasOnly([get(via(request.auth.uid)).data.personaId])
+            && request.resource.data.persone.keys().toSet() == resource.data.persone.keys().toSet();
+        }
+        allow read: if dentro();
+        allow create, delete: if capo();
+        allow update: if capo() || (membro() && miaParte());
+      }
       match /spesa/{id} { allow read, create, update: if dentro(); allow delete: if capo(); }
       match /eventi/{id} { allow read, write: if dentro(); }
     }
