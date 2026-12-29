@@ -140,11 +140,11 @@ function strisciaGiorni() {
   });
 }
 const eventiDelGiorno = g => stato.eventi.filter(e => e.data === aggiungiGiorni(settimana, g) && !e.rapido).map(e => h('span', { class: 'tenue' }, 'Evento: ' + e.nome));
-/** Calorie di una persona in un pasto: null se non si possono dire, undefined se quel pasto non c'e' o e' fuori casa senza un ordine. */
+/** Calorie di una persona in un pasto: null se non si possono dire (anche pasto libero, o fuori casa senza un ordine), undefined se quel pasto non c'e'. */
 function calorieDi(m, g, pasto, p) {
   const voci = (m.giorni[g]?.[p.id]?.voci || []).filter(v => v.pasto === pasto); if (!voci.length) return undefined;
-  if (!saltato(stato, settimana, g, pasto, p.id)) return caloriePasto(voci.map(v => vistaDi(v, p)));
-  const ordine = eventoFuori(g, pasto, p.id)?.ordini?.[p.id + '|' + pasto]; return righe(ordine).length ? { kcal: totale(ordine).v[0], parziale: false } : undefined;
+  if (!saltato(stato, settimana, g, pasto, p.id)) return voci.every(v => v.libero) ? null : caloriePasto(voci.map(v => vistaDi(v, p)));
+  const ordine = eventoFuori(g, pasto, p.id)?.ordini?.[p.id + '|' + pasto]; return righe(ordine).length ? { kcal: totale(ordine).v[0], parziale: false } : null;
 }
 /** Una voce per persona, con il nome solo se in casa sono in piu' di uno. */
 const rigaCalorie = (classe, di) => { const t = stato.persone.filter(calorieVisibili).map(p => [p, di(p)]).filter(([, c]) => c).map(([p, c]) => h('span', {}, `${stato.persone.length > 1 ? p.nome + ': ' : ''}${testoCalorie(c)}`)); return t.length ? h('span', { class: 'calorie ' + classe }, t) : null; };
@@ -152,8 +152,8 @@ const caloriePastoRiga = (m, g, pasto) => rigaCalorie('', p => calorieDi(m, g, p
 const calorieGiorno = (m, g) => rigaCalorie('totale', p => sommaCalorie(PASTI.map(x => calorieDi(m, g, x, p)).filter(x => x !== undefined)));
 /** Spiega i numeri e che cosa non contano. */
 function notaCalorie(m, g) {
-  const visibili = stato.persone.filter(calorieVisibili), senzaAnno = stato.persone.filter(p => !p.riservato && etaDi(p) == null && puoPiatti(p.id)), fuori = visibili.filter(p => PASTI.some(x => saltato(stato, settimana, g, x, p.id) && calorieDi(m, g, x, p) === undefined && (m.giorni[g]?.[p.id]?.voci || []).some(v => v.pasto === x)));
-  const t = [visibili.length ? 'Calorie approssimate, da valori medi per alimenti crudi. "Almeno" vuol dire che di qualche alimento manca il dato o la quantità.' : null, fuori.length ? 'I pasti fuori casa senza un ordine non sono contati.' : null, senzaAnno.length ? `Per vedere le calorie di ${senzaAnno.map(p => p.nome).join(' e ')} serve l'anno di nascita, in Persone > Modifica.` : null].filter(Boolean);
+  const visibili = stato.persone.filter(calorieVisibili), senzaAnno = stato.persone.filter(p => !p.riservato && etaDi(p) == null && puoPiatti(p.id)), fuori = visibili.filter(p => PASTI.some(x => calorieDi(m, g, x, p) === null && (saltato(stato, settimana, g, x, p.id) || m.giorni[g][p.id].voci.some(v => v.pasto === x && v.libero))));
+  const t = [visibili.length ? 'Calorie approssimate, da valori medi per alimenti crudi. "Almeno" vuol dire che di qualche alimento manca il dato o la quantità.' : null, fuori.length ? 'I pasti liberi e quelli fuori casa senza un ordine non sono contati.' : null, senzaAnno.length ? `Per vedere le calorie di ${senzaAnno.map(p => p.nome).join(' e ')} serve l'anno di nascita, in Persone > Modifica.` : null].filter(Boolean);
   return t.length ? h('p', { class: 'tenue' }, t.join(' ')) : null;
 }
 function vistaGiorno(m, g, segni) {
@@ -272,7 +272,7 @@ function finestraPiatto(m, g, tutti) {
     const alt = [v, ...alternative(stato, m, g, p.id, i).filter(a => { const k = JSON.stringify(a); return !visti.has(k) && visti.add(k); })].filter(a => !a.scoperto);
     const resto = m.giorni[g][p.id].voci.filter((x, n) => n !== i && x.pasto === v.pasto), bene = a => { const n = v.pasto === 'pranzo' || v.pasto === 'cena' ? conIlResto(a, resto) : 0; return n ? h('span', { class: n > 0 ? 'bene' : 'tenue' }, n > 0 ? 'Sta bene con il resto del pasto' : 'Abbinamento insolito con il resto del pasto') : null; };
     const riga = a => h('button', { type: 'button', class: 'piatto' + (a === v ? ' attuale' : ''), disabled: a === v, onclick: () => { m.giorni[g][p.id].voci[i] = a; chiudi(); registra(); messaggio('Piatto cambiato: ' + titolo(a)); } },
-      h('b', {}, titolo(a) + (a === v ? ' (scelta attuale)' : '')), a === v ? daScelta(a) : bene(a), etichetta(a), sotto(vistaDi(a, p)) ? h('span', { class: 'tenue' }, sotto(vistaDi(a, p))) : null, valoriDi(perValori(a, p), a === v || v.scoperto ? null : perValori(v, p)), confronto(a));
+      h('b', {}, titolo(a) + (a === v ? ' (scelta attuale)' : '')), a === v ? daScelta(a) : bene(a), etichetta(a), sotto(vistaDi(a, p)) ? h('span', { class: 'tenue' }, sotto(vistaDi(a, p))) : null, a.libero ? null : valoriDi(perValori(a, p), a === v || v.scoperto || v.libero ? null : perValori(v, p)), confronto(a));
     return h('section', { class: 'scheda' }, stato.persone.length > 1 ? h('h2', {}, p.nome) : null, alt.length < 2 ? h('p', { class: 'tenue' }, 'Il piano non prevede alternative compatibili per questo pasto.') : null,
       alt.slice(0, 10).map(riga), alt.length > 10 ? h('details', {}, h('summary', {}, `Altre ${alt.length - 10} scelte`), alt.slice(10).map(riga)) : null);
   }), h('p', { class: 'tenue' }, `Confronti calcolati su valori medi, per alimenti crudi o secchi. Fonte: ${FONTE}. Le singole marche possono differire. Le proposte non sostituiscono il parere di chi ha scritto il piano.`), h('div', { class: 'azioni' }, annulla()));
@@ -410,7 +410,7 @@ const nomeAlimento = (i, base) => `${chiamato(i)} ${quanto(i) || (base === true 
 function dettaglioPiano(x) {
   return h('section', { class: 'scheda' }, h('h2', {}, x.nome),
     x.dubbi.length ? h('div', { class: 'avviso grave' }, h('b', {}, 'Punti dubbi segnalati nella lettura'), h('ul', {}, x.dubbi.map(d => h('li', {}, d)))) : null,
-    [...GIORNI.map((g, i) => [i, g]), [null, 'Tutti i giorni']].map(([g, nome]) => { const v = x.menu.filter(m => m.giorno === g).sort((a, b) => PASTI.indexOf(a.pasto) - PASTI.indexOf(b.pasto)); return v.length ? [h('h2', {}, nome), v.map(m => [h('h3', {}, NOMI_PASTI[m.pasto] + (m.componente === 'principale' ? '' : ' - ' + m.componente) + (m.opzioni.length > 1 ? ' (una a scelta)' : '')), h('ul', {}, m.opzioni.map(o => h('li', {}, h('b', {}, (o.ingredienti.length === 1 ? comune(o.nome) : o.nome) + ': '), o.ingredienti.map(i => nomeAlimento(i, x.base).trim().replace('  ', ' ')).join(', '))))])] : null; }),
+    [...GIORNI.map((g, i) => [i, g]), [null, 'Tutti i giorni']].map(([g, nome]) => { const v = x.menu.filter(m => m.giorno === g).sort((a, b) => PASTI.indexOf(a.pasto) - PASTI.indexOf(b.pasto)); return v.length ? [h('h2', {}, nome), v.map(m => [h('h3', {}, NOMI_PASTI[m.pasto] + (m.componente === 'principale' ? '' : ' - ' + m.componente) + (m.opzioni.length > 1 ? ' (una a scelta)' : '')), h('ul', {}, m.opzioni.map(o => h('li', {}, h('b', {}, (o.ingredienti.length === 1 ? comune(o.nome) : o.nome) + (o.libero ? '' : ': ')), o.ingredienti.map(i => nomeAlimento(i, x.base).trim().replace('  ', ' ')).join(', '))))])] : null; }),
     x.scambi.length ? [h('h2', {}, 'Scambi'), x.scambi.map(s => h('p', {}, h('b', {}, s.nome + (s.pasti.length ? ` (${s.pasti.join(', ')})` : '') + ': '), s.alimenti.map(i => nomeAlimento(i)).join(' = ')))] : null,
     x.frequenze.length ? [h('h2', {}, 'Frequenze settimanali'), h('ul', {}, x.frequenze.map(f => h('li', {}, `${f.gruppo}: ${[f.min != null && 'almeno ' + f.min, f.max != null && 'al massimo ' + f.max].filter(Boolean).join(', ')}${f.pasti.length ? ' (' + f.pasti.join(', ') + ')' : ''}`)))] : null,
     x.note.length ? [h('h2', {}, x.base ? 'Note' : 'Note del professionista'), h('ul', {}, x.note.map(n => h('li', {}, n)))] : null);

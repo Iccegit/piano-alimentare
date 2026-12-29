@@ -125,6 +125,14 @@ const PORTA = 8137, URL_ = `http://localhost:${PORTA}/`, FOTO = process.env.FOTO
       const n = t => Number(t.match(/(\d+) kcal/)[1]), somma = testi.slice(1).reduce((x, t) => x + n(t), 0); assert.ok(Math.abs(n(testi[0]) - somma) <= 30, 'il totale non e\' la somma dei pasti');
       await anno('Marco (esempio)', 35); await scheda('Menu'); assert.match(await cal.first().innerText(), /Anna[^]*Marco/); await foto('calorie'); await btn('Tutta la settimana').click(); assert.equal(await cal.count(), 7); await foto('calorie-settimana');
     });
+    await passo('piano su due settimane con pasto libero', async () => {
+      await scheda('Persone'); await btn('Cancella tutto').click(); await btn('Aggiungi una persona').first().click(); await p.getByLabel('Nome o soprannome').fill('Lia'); await p.getByLabel('Anno di nascita').fill(String(new Date().getFullYear() - 40)); await btn('Salva').click();
+      const o = (nome, ...x) => ({ nome, ingredienti: x.map(alimento => ({ alimento, qta: 80, unita: 'g' })) }), g = giorno => ({ giorno, pasto: 'pranzo', opzioni: [o('Riso e ceci (settimana 1)', 'riso', 'ceci'), o('Pasta e tonno (settimana 2)', 'pasta', 'tonno')] });
+      await btn('Carica un piano').click(); await p.getByLabel('Risposta di Claude').fill(JSON.stringify({ menu: [g('lun'), { giorno: 'lun', pasto: 'cena', opzioni: [o('Pasto libero controllato: es. pizza margherita (settimana 1)'), o('Pasto libero controllato: es. cena fuori (settimana 2)')] }] })); await btn('Controlla').click();
+      await p.getByText('Il piano è su 2 settimane').waitFor(); await p.getByLabel(/Ho confrontato/).check(); await btn('Salva il piano').click(); await scheda('Menu'); await btn('Crea il menu').click(); await giorno(0);
+      await p.locator('.piatto', { hasText: 'Pasto libero controllato' }).waitFor(); await p.getByText('I pasti liberi e quelli fuori casa').waitFor(); assert.match(await p.locator('.calorie.totale').innerText(), /^almeno/); await foto('libero');
+      await p.locator('.piatto', { hasText: /Riso e ceci|Pasta e tonno/ }).click(); assert.equal(await p.locator('dialog .piatto').count(), 2); await btn('Chiudi').click(); await p.locator('.piatto', { hasText: 'Pasto libero' }).click(); assert.equal(await p.locator('dialog .piatto').count(), 2); await foto('libero-scelte'); await btn('Chiudi').click();
+    });
     await passo('versione nuova: avviso e pulsante, non alla prima visita', async () => {
       // Una copia dell'app servita a parte, che si puo' cambiare mentre la pagina e' aperta.
       const fs = require('node:fs'), copia = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'piano-')), qui = path.join(__dirname, '..'), altra = PORTA + 100;

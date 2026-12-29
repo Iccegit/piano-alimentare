@@ -49,7 +49,8 @@ Web app in JavaScript senza dipendenze ne' build. Interfaccia e codice in italia
 - Il mese usato per la stagione e' salvato in `menu.mese`.
 - Nomi di componente "opzione N" sono alternative scritte male: `unisciOpzioni` le riunisce all'importazione (e nei piani gia' salvati) e lo segnala nei dubbi.
 - Opzioni con nel nome "occasionalmente" o "prima delle partite" (`OCCASIONALE`) si scelgono solo a mano.
-- "pasto libero" non e' un alimento: si conta con i pasti fuori casa ed e' sempre una nota.
+- "pasto libero" non e' un alimento: si conta con i pasti fuori casa ed e' sempre una nota. In un giorno preciso e' un'opzione `libero: true` senza ingredienti: niente spesa ne' calorie, e se il nome suggerisce cibi vietati a quella persona si mostra solo "Pasto libero".
+- Piani su piu' settimane: i piatti delle settimane sono alternative dello stesso giorno (scelta dell'utente, 29/12/2026), unite all'importazione da `unisciSettimane`; non si alternano per calendario.
 - `generaMenu` deve restare sotto i 3-4 secondi con due piani da 150 alimenti: `costoPersona` usa contatori riusati apposta.
 
 ## Quantita' indicative (`js/fabbisogno.js`, `js/tabelle.js`)

@@ -46,6 +46,42 @@ function alimento(a, dove, errori) {
 }
 const alimenti = (v, dove, errori) => lista(v).map(a => alimento(a, dove, errori)).filter(Boolean);
 
+/** "Pasto libero", "cena fuori": nel piano ci sono, ma senza alimenti. */
+const LIBERO = /\b(pasto|pranzo|cena|giorno|serata)\s+(liber[oa]|fuori)\b|\bfuori casa\b/i;
+const SETTIMANA = /\s*[([]\s*sett(?:imana|\.)?\s*([1-4])\s*[)\]]|^\s*sett(?:imana|\.)?\s*([1-4])\s*(?:[:-]\s*|$)|\s+-\s*sett(?:imana|\.)?\s*([1-4])\s*$/i;
+const numeroSettimana = t => { const m = t.match(SETTIMANA); return m ? Number(m[1] || m[2] || m[3]) : null; };
+/** Tutte le combinazioni dei componenti di un pasto, ognuna come un piatto unico. */
+function combina(comp) {
+  let insieme = [{ nome: '', ingredienti: [] }];
+  for (const m of comp) insieme = insieme.flatMap(a => m.opzioni.map(o => ({ nome: a.nome ? `${a.nome}, ${o.nome[0].toLowerCase() + o.nome.slice(1)}` : o.nome, ingredienti: [...a.ingredienti, ...o.ingredienti], ...(o.libero || a.libero ? { libero: true } : {}) }))).slice(0, 200);
+  return insieme.map(({ libero, ...o }) => (libero && !o.ingredienti.length ? { ...o, libero } : o));
+}
+/**
+ * Piani su piu' settimane: per scelta dell'utente i piatti delle diverse settimane sono alternative dello stesso giorno.
+ * Se in una settimana il pasto e' composto in modo diverso si sceglie intero, senno' i componenti si sommerebbero.
+ */
+function unisciSettimane(menu, dubbi) {
+  const divise = menu.flatMap(m => {
+    const n = m.opzioni.map(o => m.settimana ?? numeroSettimana(o.nome) ?? numeroSettimana(m.componente)), componente = m.componente.replace(SETTIMANA, '').trim() || 'principale';
+    return [...new Set(n)].map(s => ({ giorno: m.giorno, pasto: m.pasto, componente, s, opzioni: m.opzioni.filter((_, i) => n[i] === s).map(o => ({ ...o, nome: o.nome.replace(SETTIMANA, '').trim() || o.nome })) }));
+  });
+  const quante = new Set(divise.map(m => m.s).filter(Boolean)).size;
+  if (!quante) return;
+  const pasti = new Map(), out = [];
+  for (const m of divise) { const k = m.giorno + '|' + m.pasto; pasti.set(k, [...(pasti.get(k) || []), m]); }
+  for (const voci of pasti.values()) {
+    const sett = [...new Set(voci.map(m => m.s).filter(Boolean))].sort(), forma = s => [...new Set(voci.filter(m => m.s === s).map(m => m.componente))].sort().join('|'), { giorno, pasto } = voci[0];
+    const aggiungi = (componente, opzioni) => {
+      let v = out.find(x => x.giorno === giorno && x.pasto === pasto && x.componente === componente); if (!v) out.push(v = { giorno, pasto, componente, opzioni: [] });
+      for (const o of opzioni) if (!v.opzioni.some(x => JSON.stringify(x) === JSON.stringify(o))) v.opzioni.push(o);
+    };
+    if (new Set(sett.map(forma)).size < 2) for (const m of voci) aggiungi(m.componente, m.opzioni);
+    else { for (const s of sett) aggiungi('principale', combina(voci.filter(m => m.s === s))); for (const m of voci) if (!m.s) aggiungi(m.componente, m.opzioni); }
+  }
+  menu.splice(0, menu.length, ...out);
+  if (quante > 1) dubbi.push(`Il piano è su ${quante} settimane: i piatti delle diverse settimane sono alternative per lo stesso giorno, e il menu può mescolarli.`);
+}
+
 const OPZIONE = /^(opzione|alternativa|scelta)\s*(\d+|[a-z])\b/i;
 /** "Opzione 1 - cereali", "opzione 1 - aggiunta", "opzione 2" scritti come componenti sono alternative: altrimenti si mangerebbero tutte insieme. */
 function unisciOpzioni(menu, dubbi) {
@@ -55,9 +91,7 @@ function unisciOpzioni(menu, dubbi) {
     for (const m of parti) { const k = m.componente.match(OPZIONE)[0]; gruppi.set(k, [...(gruppi.get(k) || []), m]); }
     const opzioni = [];
     for (const [k, comp] of gruppi) {
-      let insieme = [{ nome: '', ingredienti: [] }];
-      for (const m of comp) insieme = insieme.flatMap(a => m.opzioni.map(o => ({ nome: a.nome ? `${a.nome}, ${o.nome[0].toLowerCase() + o.nome.slice(1)}` : o.nome, ingredienti: [...a.ingredienti, ...o.ingredienti] }))).slice(0, 200);
-      opzioni.push(...insieme.map(o => ({ ...o, nome: OPZIONE.test(o.nome) ? o.nome : `${k[0].toUpperCase() + k.slice(1)}: ${o.nome[0].toLowerCase() + o.nome.slice(1)}` })));
+      opzioni.push(...combina(comp).map(o => ({ ...o, nome: OPZIONE.test(o.nome) ? o.nome : `${k[0].toUpperCase() + k.slice(1)}: ${o.nome[0].toLowerCase() + o.nome.slice(1)}` })));
     }
     const altra = menu.find(m => m.giorno === primo.giorno && m.pasto === primo.pasto && m.componente === 'principale');
     const nuovo = { giorno: primo.giorno, pasto: primo.pasto, componente: 'principale', opzioni: [...opzioni, ...(altra?.opzioni || [])] };
@@ -76,17 +110,20 @@ export function validaPiano(d) {
     const dove = `Menu, voce ${i + 1}`;
     const g = giorno(v?.giorno, dove, errori), p = pasto(v?.pasto, dove, errori);
     const componente = testo(v?.componente, 60).toLowerCase() || 'principale';
+    const settimana = Number.isInteger(v?.settimana) && v.settimana > 0 && v.settimana < 9 ? v.settimana : null;
     const opzioni = lista(v?.opzioni).map(o => {
+      const vuota = !lista(o?.ingredienti).length || (lista(o.ingredienti).length === 1 && /^(pasto|pranzo|cena) liber[oa]$/i.test(testo(o.ingredienti[0]?.alimento)));
+      if (vuota && (o?.libero === true || LIBERO.test(testo(o?.nome)))) return { nome: testo(o.nome) || 'Pasto libero', ingredienti: [], libero: true };
       const ingredienti = alimenti(o?.ingredienti, dove, errori);
       if (!ingredienti.length) errori.push(`${dove}: l'opzione "${testo(o?.nome)}" non ha ingredienti`);
       return { nome: testo(o?.nome) || ingredienti.map(x => x.alimento).join(', '), ingredienti };
     });
     if (!opzioni.length) errori.push(`${dove}: nessuna opzione`);
     // Voci con stesso giorno, pasto e componente sono alternative fra loro.
-    const gia = menu.find(m => m.giorno === g && m.pasto === p && m.componente === componente);
-    if (gia) gia.opzioni.push(...opzioni); else menu.push({ giorno: g, pasto: p, componente, opzioni });
+    const gia = menu.find(m => m.giorno === g && m.pasto === p && m.componente === componente && (m.settimana ?? null) === settimana);
+    if (gia) gia.opzioni.push(...opzioni); else menu.push({ giorno: g, pasto: p, componente, ...(settimana ? { settimana } : {}), opzioni });
   }
-  const dubbi = testi(d.dubbi); unisciOpzioni(menu, dubbi);
+  const dubbi = testi(d.dubbi); unisciSettimane(menu, dubbi); unisciOpzioni(menu, dubbi);
   const scambi = lista(d.scambi).map((s, i) => {
     const dove = `Scambi, tabella ${i + 1}`;
     const a = alimenti(s?.alimenti, dove, errori);
@@ -129,15 +166,17 @@ REGOLE
 CAMPI
 - "menu": una voce per ogni pasto previsto.
   - "giorno": lun, mar, mer, gio, ven, sab, dom. Usa null se la voce vale per tutti i giorni. Se il piano dice "Giorno 1, 2, 3..." usa lun, mar, mer... e metti "ciclico": true se le giornate vanno ripetute a rotazione.
+  - "settimana": solo se il piano cambia da una settimana all'altra ("Settimana 1", "Settimana 2"). Scrivi voci separate per ogni settimana, con il suo numero.
   - "pasto": colazione, spuntino (mattina), pranzo, merenda (pomeriggio), cena, dopocena.
   - "componente": le voci con componenti diversi si mangiano INSIEME nello stesso pasto (es. "primo", "secondo", "contorno", "pane", "frutta"). Se il pasto è un piatto unico usa "principale".
   - ATTENZIONE: "Opzione 1", "Opzione 2", "Opzione 3" sono alternative, non componenti. Mettile tutte nelle "opzioni" di UNA sola voce con componente "principale". Se dentro un'opzione ci sono scelte ("fiocchi di avena oppure cornflakes"), scrivi l'opzione con il primo alimento e metti gli altri in una tabella di "scambi" valida per quel pasto.
   - "opzioni": le ALTERNATIVE tra cui se ne sceglie una sola.
   - Se il piano dà solo elenchi (un carboidrato, un secondo, una verdura a scelta) usa i componenti "primo", "secondo", "contorno" e "condimento", con un'opzione per alimento. Se scrive solo la categoria ("carne magra", "pesce", "verdura") riporta la categoria con quel nome.
   - Se un'opzione vale solo in certe occasioni, scrivilo nel nome fra parentesi: "(prima delle partite)", "(occasionalmente)".
+  - Un pasto libero o fuori casa in un giorno preciso è un'opzione con "nome" che inizia con "Pasto libero" e "ingredienti": [].
   - Alimenti che vanno insieme nella stessa opzione stanno in "ingredienti".
 - "scambi": tabelle di equivalenza. Ogni alimento con la sua quantità equivalente, null se il piano non la indica. "pasti" solo se la tabella vale per certi pasti, altrimenti [].
-- "frequenze": volte a settimana per gruppo. "min" e "max" interi, null se non indicati. "pasti" solo se specificato, altrimenti []. Le frequenze giornaliere vanno in "note". Il pasto libero va qui come gruppo "pasto libero".
+- "frequenze": volte a settimana per gruppo. "min" e "max" interi, null se non indicati. "pasti" solo se specificato, altrimenti []. Le frequenze giornaliere vanno in "note". Il pasto libero senza un giorno preciso va qui come gruppo "pasto libero".
 - Per ogni alimento, anche negli scambi:
   - "alimento": nome breve, come si scrive in una lista della spesa e sempre uguale in tutto il file (es. "pasta", "petto di pollo", "piselli", "noci", "uova").
   - "unita": g, ml, pz oppure la misura scritta nel piano (es. cucchiaio).

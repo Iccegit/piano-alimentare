@@ -120,11 +120,16 @@ const MASSIMO = 1.6, MINIMO = 0.75;
 export function calibra(giorni, p) {
   const meta = traguardo(p), voci = giorni.flatMap(d => (d?.[p.id]?.voci || []).filter(v => !v.scoperto));
   // Se il piano scrive la maggior parte delle quantita', quelle poche che mancano non devono compensare tutto il resto.
-  const base = voci.filter(v => PASTI_INTERI.has(v.pasto)).flatMap(v => v.ingredienti.filter(i => voceDi(i).ruolo)), libere = base.filter(i => stima(i, p, 'pranzo'));
+  const liberi = voci.filter(v => v.libero), base = voci.filter(v => PASTI_INTERI.has(v.pasto)).flatMap(v => v.ingredienti.filter(i => voceDi(i).ruolo)), libere = base.filter(i => stima(i, p, 'pranzo'));
   if (!meta || !base.length || libere.length < base.length / 2) return { ...STANDARD, media: null };
   const conto = f => {
     const cal = { carbo: f, proteina: 1 + (f - 1) / 2 }; let k = 0, ignoti = 0, n = 0;
     for (const v of voci) for (const i of v.ingredienti) { const e = energia(conStima(i, p, v.pasto, cal)); n++; if (e == null) ignoti++; else k += e; }
+    // Un pasto libero non ha alimenti: vale come la media degli altri giorni, senno' le porzioni crescerebbero per compensarlo.
+    for (const pasto of new Set(liberi.map(v => v.pasto))) {
+      const altri = giorni.map(d => (d?.[p.id]?.voci || []).filter(v => v.pasto === pasto && !v.libero)).filter(x => x.length), quanti = liberi.filter(v => v.pasto === pasto).length;
+      if (altri.length) k += quanti * altri.flat().flatMap(v => v.ingredienti.map(i => energia(conStima(i, p, pasto, cal)) || 0)).reduce((a, b) => a + b, 0) / altri.length;
+    }
     return { ...cal, media: k / giorni.length, ignoti: ignoti / n };
   };
   let giu = minorenne(p) ? 1 : MINIMO, su = MASSIMO;
