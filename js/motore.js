@@ -386,7 +386,8 @@ export function verifica(stato, settimana, menu) {
     const ha = (v, f) => v.ingredienti.some(x => appartiene(x, f.gruppo));
     const rimedi = (f, togliere) => voci.filter(([p, v]) => (!f.pasti.length || f.pasti.includes(v.pasto)) && !v.scoperto && ha(v, f) === togliere
       && alternative(stato, menu, p.g, p.persona, p.indice).some(a => !a.scoperto && ha(a, f) !== togliere)).map(([p]) => p);
-    const sbilancio = (dillo, testo, f, togliere, segno) => { const posti = rimedi(f, togliere); dillo(testo + (posti.length ? '' : ' Nel menu non c\'è un piatto da cambiare per rimediare: parlane con chi ha scritto il piano.'), posti, segno, true); };
+    const diBase = inUso(stato, persona).every(x => x.base);
+    const sbilancio = (dillo, testo, f, togliere, segno) => { const posti = rimedi(f, togliere); dillo(testo + (posti.length ? '' : ' Nel menu non c\'è un piatto da cambiare per rimediare: ' + (diBase ? 'per compensare chiedi a un professionista.' : 'parlane con chi ha scritto il piano.')), posti, segno, true); };
     // Un pasto fuori casa che avrebbe contato per quel gruppo spiega la mancanza: e' una scelta, non un errore.
     const fuoriCasa = f => saltati.some(v => (!f.pasti.length || f.pasti.includes(v.pasto)) && ha(v, f));
     frequenze.forEach((f, i) => {
@@ -398,8 +399,8 @@ export function verifica(stato, settimana, menu) {
       // Se ci sono sostituzioni, lo scostamento e' una conseguenza attesa e non un errore.
       const attesa = cambi || esclusoNelGruppo(f.gruppo), dillo = attesa ? nota : grave, perche = attesa ? ' Dipende dagli alimenti esclusi o sostituiti.' : '';
       const fuori = fuoriCasa(f);
-      if (f.min != null && conta[i] < f.min) sbilancio(fuori ? nota : dillo, `${persona.nome}: ${f.gruppo} ${conta[i]} volte, il piano ne chiede almeno ${f.min}.${fuori ? ' Dipende dai pasti fuori casa.' : perche}`, f, false, `qui puoi aggiungere ${f.gruppo}`);
-      if (f.max != null && conta[i] > f.max) sbilancio(dillo, `${persona.nome}: ${f.gruppo} ${conta[i]} volte, il piano ne ammette al massimo ${f.max}.${perche}`, f, true, `contiene ${f.gruppo}, sopra il massimo`);
+      if (f.min != null && conta[i] < f.min) sbilancio(fuori ? nota : dillo, `${persona.nome}: ${f.gruppo} ${conta[i]} volte, ${diBase ? 'le linee guida ne consigliano' : 'il piano ne chiede'} almeno ${f.min}.${fuori ? ' Dipende dai pasti fuori casa.' : perche}`, f, false, `qui puoi aggiungere ${f.gruppo}`);
+      if (f.max != null && conta[i] > f.max) sbilancio(dillo, `${persona.nome}: ${f.gruppo} ${conta[i]} volte, ${diBase ? 'le linee guida ne consigliano' : 'il piano ne ammette'} al massimo ${f.max}.${perche}`, f, true, `contiene ${f.gruppo}, sopra il massimo`);
     });
     for (const [a, posti] of sgraditi) nota(`${persona.nome}: c'è ancora un alimento non gradito (${a}).`, posti, `non gradito: ${a}`);
   }

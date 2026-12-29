@@ -2,7 +2,7 @@
 
 Web app per telefono. Dai piani alimentari già scritti da un professionista propone un menu settimanale comune e prepara le liste della spesa.
 
-**Non è uno strumento medico.** Non crea diete: usa opzioni, scambi e frequenze scritti nei piani. Per gli alimenti esclusi o non graditi propone sostituzioni, segnalate e da far confermare al professionista. In caso di allergia vanno sempre controllate le etichette.
+**Non è uno strumento medico.** Non crea diete: usa opzioni, scambi e frequenze scritti nei piani. A un adulto sano che non ha un piano può proporre un menu di base con porzioni e frequenze delle Linee guida CREA 2018: indicazioni generali, non una dieta. Per gli alimenti esclusi o non graditi propone sostituzioni, segnalate e da far confermare al professionista. In caso di allergia vanno sempre controllate le etichette.
 
 ## Uso
 1. **Persone**: nome, allergie, preferenze. Poi "Carica un piano": copia la richiesta, incollala in una chat di Claude con il PDF o la foto (senza dati anagrafici), apri nell'app il file che ti prepara (o incolla la risposta) e confrontala con l'originale.

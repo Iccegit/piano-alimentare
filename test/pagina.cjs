@@ -104,6 +104,19 @@ const PORTA = 8137, URL_ = `http://localhost:${PORTA}/`, FOTO = process.env.FOTO
       assert.match(await profilo(15, 'forma'), /servono altezza e peso/); const forma = await profilo(15, 'forma', '163', '60.5'); assert.match(forma, /altezza e peso inseriti/); assert.doesNotMatch(forma, /kcal|servono altezza|60[.,]5/);
       await scheda('Menu'); assert.match(await menu.innerText(), /circa\s\d+\sg/); await scheda('Spesa'); assert.match(await menu.innerText(), /circa\s[\d,]+\sk?g/);
     });
+    await passo('non ho un piano: menu di base solo per adulti sani, sostituito dal piano vero', async () => {
+      await scheda('Persone'); await btn('Cancella tutto').click(); await btn('Aggiungi una persona').first().click(); await p.getByLabel('Nome o soprannome').fill('Lia'); await btn('Salva').click();
+      const dati = async (eta, meta = '') => { await p.getByLabel('Sesso').selectOption('f'); await p.getByLabel('Anno di nascita').fill(String(new Date().getFullYear() - eta)); await p.getByLabel('Stile di vita').selectOption('normale'); await p.getByLabel('Obiettivo del piano').selectOption(meta); await btn('Salva').click(); };
+      await btn('Non ho un piano').click(); await p.getByText('servono sesso, anno di nascita').waitFor(); await btn('Completa i dati').click(); await dati(16);
+      await btn('Non ho un piano').click(); await p.getByText('Fino a 18 anni').waitFor(); assert.equal(await btn('Usa il menu di base').count(), 0); await btn('Chiudi').click(); await btn('Modifica').click(); await dati(40, 'dimagrire');
+      await btn('Non ho un piano').click(); await p.getByText('serve solo a mantenere il peso').waitFor(); await btn('Chiudi').click(); await btn('Modifica').click(); await dati(40);
+      await btn('Non ho un piano').click(); assert.ok(await btn('Usa il menu di base').isDisabled()); await foto('base'); await p.getByLabel(/Nessuno di questi casi/).check(); await btn('Usa il menu di base').click();
+      assert.equal(await btn('Non ho un piano').count(), 0); await foto('base-persona'); await p.locator('#vista').getByText('Menu di base (non').click(); await p.locator('dialog').getByText('non una dieta').first().waitFor(); await foto('base-piano'); await btn('Chiudi').click();
+      await btn('Modifica').click(); assert.ok(await p.getByLabel('Obiettivo del piano').isDisabled()); await btn('Chiudi').click();
+      await scheda('Menu'); await btn('Crea il menu').click(); await giorno(0); assert.equal(await p.locator('.composto').count(), 2); assert.match(await p.locator('#vista').innerText(), /circa\s\d+\sg/); await foto('base-menu'); await scheda('Spesa'); assert.ok(await p.locator('.lista .riga').count() > 10);
+      await scheda('Persone'); await btn('Carica un piano').click(); await p.getByLabel('Risposta di Claude').fill(JSON.stringify({ nome: 'Piano vero', menu: [{ pasto: 'cena', opzioni: [{ nome: 'riso', ingredienti: [{ alimento: 'riso', qta: 80, unita: 'g' }] }] }] })); await btn('Controlla').click(); await p.getByLabel(/Ho confrontato/).check(); await btn('Salva il piano').click();
+      await p.locator('#vista').getByText('Piano vero').waitFor(); assert.equal(await p.getByText('Menu di base (non').count(), 0); assert.match(await p.locator('#vista').innerText(), /Lun, Mar, Mer, Gio, Ven, Sab, Dom/);
+    });
     await passo('versione nuova: avviso e pulsante, non alla prima visita', async () => {
       // Una copia dell'app servita a parte, che si puo' cambiare mentre la pagina e' aperta.
       const fs = require('node:fs'), copia = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'piano-')), qui = path.join(__dirname, '..'), altra = PORTA + 100;

@@ -154,7 +154,7 @@ export function componi(voci) {
     if (t.some(x => x?.ruolo !== r)) return null; // e' gia' un piatto con un suo nome
     parti[r].push(...v.ingredienti.map((i, n) => ({ n: nome(i), tipo: t[n].tipo })));
   }
-  const { carbo, proteina, verdura } = parti;
+  const { proteina, verdura } = parti, primi = parti.carbo.filter(x => PRIMI.has(x.tipo)), carbo = primi.length ? primi : parti.carbo; // il pane accanto a un primo non da' il nome al piatto
   if (!carbo.length || !proteina.length) return null;
   const c = carbo.map(x => x.n).join(' e '), p = proteina.map(x => x.n), v = verdura.map(x => x.n);
   const [primo, ...resto] = PRIMI.has(carbo[0].tipo) || ['piadina', 'mais'].includes(carbo[0].tipo) ? [c, ...p, ...v] : carbo[0].tipo === 'patate' ? [p[0], ...p.slice(1), c, ...v] : [p[0], ...p.slice(1), ...v, c];

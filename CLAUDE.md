@@ -60,6 +60,11 @@ Web app in JavaScript senza dipendenze ne' build. Interfaccia e codice in italia
 - Minorenni: mai sotto la porzione CREA della loro eta', "dimagrire" non riduce nulla, "rimettersi in forma" (indicazione del dietologo, chiesta dall'utente) toglie il 5% solo con altezza e peso noti e non bassi (`riduzioneNegata`), niente calorie ne' peso a schermo. Non togliere queste protezioni.
 - Il menu non dipende da questi dati (esclusi da `firma`).
 
+## Menu di base (`js/base.js`)
+- Per chi non ha un piano, chiesto dall'utente il 29/12/2026: un piano `base: true` con porzioni e frequenze della tabella 9.1 del CREA (pagine 130-133), pane e olio secondo il fabbisogno. Mai valori a memoria.
+- Solo adulti sani che mantengono il peso: `baseNegata` esclude chi ha fino a 18 anni, obiettivi diversi e peso basso. La dichiarazione su malattie, gravidanza e disturbi alimentari e' obbligatoria e non viene salvata. Non togliere queste protezioni.
+- Caricare il piano di un professionista lo sostituisce. `base` lo assegna solo l'app: `validaPiano` lo scarta dai piani importati.
+
 ## Casa condivisa
 - `registra()` in casa invia solo le differenze (`differenze`) fra lo stato e cio' che era stato letto (`base`): mai riscrivere documenti interi, un altro telefono puo' averli cambiati. Un giorno di menu di una persona, l'impronta e una spunta si scrivono interi (`intero`).
 - Le novita' in arrivo aspettano (`occupato`) se c'e' una finestra aperta o un testo iniziato: le finestre tengono riferimenti allo stato, che `arriva` sostituisce.

@@ -14,6 +14,7 @@ import { PRODOTTI, FONTE_MC, ALLERGENI_MC, MENU_RAPIDI } from './mcdonalds.js';
 import { righe, totale, nonAdatto, daVerificare, previsto } from './fuori.js';
 import { FONTE } from './nutrienti.js';
 import { PIANO_GIORNI, PIANO_OPZIONI } from './esempio.js';
+import { menuBase, baseNegata, FONTE_BASE } from './base.js';
 
 const oggi = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
 const MESI = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
@@ -95,7 +96,7 @@ const avvisoVecchio = m => h('div', { class: 'avviso grave' }, h('b', {}, 'Menu 
 function vistaMenu() {
   if (inCasa() && !gestisce() && !stato.menu[settimana]) return h('section', { class: 'scheda' }, h('h2', {}, 'Nessun menu per questa settimana'), h('p', { class: 'tenue' }, 'Lo prepara chi gestisce la casa: quando è pronto compare qui.'));
   if (!stato.piani.length && gestisce()) return h('section', { class: 'scheda' }, h('h2', {}, 'Per iniziare'),
-    h('p', {}, 'Aggiungi le persone, le loro allergie e i piani del professionista. L\'app propone un menu comune e prepara le liste della spesa.'),
+    h('p', {}, 'Aggiungi le persone, le loro allergie e i piani del professionista. L\'app propone un menu comune e prepara le liste della spesa. Chi non ha un piano può partire da un menu di base.'),
     h('div', { class: 'azioni' }, bottone('Aggiungi una persona', () => { scheda = 'persone'; disegna(); finestraPersona(); }, 'primario'), inCasa() ? null : bottone('Prova con un esempio', esempio)));
   const m = stato.menu[settimana];
   if (!m) return h('section', { class: 'scheda' }, h('h2', {}, 'Nessun menu per questa settimana'), h('p', { class: 'tenue' }, 'Prima di crearlo, inserisci cene fuori e feste nella sezione Eventi.'), h('div', { class: 'azioni' }, bottone('Crea il menu', () => crea(1), 'primario')));
@@ -295,19 +296,26 @@ function finestraSposta(l, v) {
 
 // ---------- Persone e piani ----------
 /** Dati della persona e come vengono usati. Ai minorenni non si mostrano calorie. */
+const NEGATA = {
+  profilo: 'Per proporre porzioni sensate servono sesso, anno di nascita e stile di vita.',
+  minorenne: 'Fino a 18 anni il menu lo deve indicare il pediatra, il medico o un nutrizionista: le porzioni per adulti non vanno bene.',
+  obiettivo: 'Il menu di base serve solo a mantenere il peso. Per dimagrire, aumentare di peso o rimettersi in forma serve il piano di un professionista.',
+  basso: 'Con le misure inserite serve prima il parere di un medico o di un nutrizionista.',
+};
 function profiloDi(p, piani) {
   if (p.riservato) return h('p', { class: 'tenue' }, 'Piano, misure e obiettivo sono visibili solo a questa persona e a chi gestisce la casa.');
   const k = fabbisogno(p), senza = senzaQuantita(piani), m = stato.menu[settimana], t = k && senza && m && m.giorni[0]?.[p.id] ? taratura(m, p) : null, giovane = minorenne(p), tondo = x => Math.round(x / 50) * 50;
   const dati = [SESSI[p.sesso], etaDi(p) != null && `nascita ${p.nascita}`, ATTIVITA[p.attivita]?.[0].toLowerCase(), OBIETTIVI[p.obiettivo]?.[0].toLowerCase(), conMisure(p) && 'altezza e peso inseriti'].filter(Boolean).join(', ');
   const scarso = t?.media != null && t.media < traguardo(p) * 0.93;
+  const diBase = piani.some(x => x.base), negata = diBase && baseNegata(p);
   const righe = [dati && dati + '.',
     !k && senza && !dati ? 'Il piano non indica le quantità: con sesso, anno di nascita e stile di vita (in Modifica) l\'app può proporne di indicative.' : null,
     k && !giovane ? `Fabbisogno ${conMisure(p) ? '' : 'medio '}indicativo: ${tondo(k)} kcal al giorno${senza && traguardo(p) !== k ? `, con l'obiettivo ${tondo(traguardo(p))}` : ''}.` : null,
-    k && senza ? `Il piano non indica le quantità: quelle con "circa" le stima l'app${t?.media != null && !giovane ? `, e il menu arriva a circa ${tondo(t.media)} kcal al giorno` : ''}.` : null,
-    k && senza && scarso ? 'Da sole possono non bastare: servono porzioni più abbondanti o qualcosa in più negli spuntini, da concordare con chi ha scritto il piano.' : null,
+    k && senza ? `${diBase ? 'Segue un menu di base, non una dieta' : 'Il piano non indica le quantità'}: quelle con "circa" le stima l'app${t?.media != null && !giovane ? `, e il menu arriva a circa ${tondo(t.media)} kcal al giorno` : ''}.` : null,
+    k && senza && scarso ? 'Da sole possono non bastare: servono porzioni più abbondanti o qualcosa in più negli spuntini, da concordare con ' + (diBase ? 'un professionista.' : 'chi ha scritto il piano.') : null,
     k && senza && giovane ? 'Sono porzioni di partenza, non un limite: se il piano dice di ascoltare la fame, vale quello.' : null,
     k && senza ? { minorenne: 'L\'obiettivo "dimagrire" non viene applicato ai minorenni. Se il dietologo ha indicato un piccolo calo, scegli "rimettersi in forma".', misure: 'Per applicare "rimettersi in forma" a un minorenne servono altezza e peso.', basso: 'Con queste misure l\'app non riduce le porzioni: parlane con chi segue il piano.' }[riduzioneNegata(p)] : null].filter(Boolean);
-  return righe.length ? h('p', { class: 'tenue' }, righe.join(' ')) : null;
+  return [righe.length ? h('p', { class: 'tenue' }, righe.join(' ')) : null, negata ? h('p', { class: 'avviso grave' }, h('b', {}, 'Menu di base non adatto. '), NEGATA[negata]) : null];
 }
 function vistaPersone() {
   return [
@@ -321,7 +329,7 @@ function vistaPersone() {
         profiloDi(p, piani),
         piani.map(x => h('button', { type: 'button', class: 'piatto', onclick: () => finestraPiano(x) }, h('b', {}, x.nome), h('span', { class: 'tenue' }, x.menu.length ? 'Giorni: ' + (GIORNI.filter((_, g) => p.pianoPerGiorno[g] === x.id).map(g => g.slice(0, 3)).join(', ') || 'nessuno, assegnalo da Modifica') : 'Solo regole, valgono sempre'))),
         sonoIo(p.id) ? h('div', { class: 'riga' }, h('label', {}, h('input', { type: 'checkbox', checked: p.condiviso, onchange: e => { if (e.target.checked) p.condiviso = true; else delete p.condiviso; registra(); } }), h('span', { class: 'voce' }, 'Mostra a tutta la casa il mio piano, le mie misure e il mio obiettivo'))) : null,
-        puoPiatti(p.id) ? h('div', { class: 'azioni' }, gestisce() ? bottone('Carica un piano', () => finestraImporta(p), piani.length ? '' : 'primario') : null, bottone('Modifica', () => finestraPersona(p))) : null);
+        puoPiatti(p.id) ? h('div', { class: 'azioni' }, gestisce() ? bottone('Carica un piano', () => finestraImporta(p), piani.length ? '' : 'primario') : null, gestisce() && !piani.length ? bottone('Non ho un piano', () => finestraBase(p)) : null, bottone('Modifica', () => finestraPersona(p))) : null);
     }),
     inCasa() && gestisce() && !stato.persone.length && locale().persone.length ? h('section', { class: 'scheda' }, h('h2', {}, 'Casa ancora vuota'), h('p', {}, `Su questo telefono ci sono già dati: ${locale().persone.map(p => p.nome).join(', ')}.`), h('div', { class: 'azioni' }, bottone('Caricali nella casa', () => sostituisci(locale(), 'Dati caricati nella casa'), 'primario'))) : null,
     gestisce() ? h('div', { class: 'azioni' }, bottone('Aggiungi una persona', () => finestraPersona(), stato.persone.length ? '' : 'primario'), stato.persone.length || inCasa() ? null : bottone('Prova con un esempio', esempio)) : null,
@@ -337,7 +345,8 @@ function finestraPersona(p) {
   const scegli = (voci, ora) => h('select', {}, h('option', { value: '' }, 'Non indicato'), voci.map(([k, t]) => h('option', { value: k, selected: ora === k }, t)));
   const sesso = scegli(Object.entries(SESSI), x.sesso), nascita = h('input', { type: 'number', inputmode: 'numeric', min: new Date().getFullYear() - 110, max: new Date().getFullYear(), placeholder: 'es. 1985', value: x.nascita ?? '' }), vita = scegli(Object.entries(ATTIVITA).map(([k, [t, , d]]) => [k, `${t} (${d})`]), x.attivita), meta = scegli(Object.entries(OBIETTIVI).map(([k, [t]]) => [k, t]), x.obiettivo);
   const altezza = h('input', { type: 'number', inputmode: 'numeric', min: 80, max: 230, placeholder: 'es. 165', value: x.altezza ?? '' }), peso = h('input', { type: 'number', inputmode: 'decimal', min: 10, max: 300, step: 0.1, placeholder: 'es. 60', value: x.peso ?? '' });
-  meta.disabled = !capo; // obiettivo e piano li decide chi gestisce la casa
+  const base = p && stato.piani.find(q => q.personaId === p.id && q.base), fermo = base && (!x.obiettivo || x.obiettivo === 'mantenere');
+  meta.disabled = !capo || fermo; // obiettivo e piano li decide chi gestisce la casa
   const piani = p && capo ? pianiDi(stato, p).filter(q => q.menu.length) : [];
   const giorni = piani.length ? GIORNI.map((g, i) => h('select', { 'aria-label': 'Piano di ' + g }, h('option', { value: '' }, 'Nessun piano'), piani.map(q => h('option', { value: q.id, selected: x.pianoPerGiorno[i] === q.id }, q.nome)))) : [];
   apri(h('form', { onsubmit: e => {
@@ -345,14 +354,29 @@ function finestraPersona(p) {
     const nuovo = { ...x, id: x.id || nuovoId(), nome: nome.value.trim(), allergeni: lette(all), altreAllergie: separa([altre.value]).filter(a => !lette(all).includes(codiceAllergene(a))), piace: separa([si.value]), nonPiace: separa([no.value]), pianoPerGiorno: giorni.length ? giorni.map(s => s.value || null) : x.pianoPerGiorno };
     for (const k of ['sesso', 'nascita', 'attivita', 'obiettivo', 'altezza', 'peso']) delete nuovo[k];
     Object.assign(nuovo, profilo({ sesso: sesso.value, nascita: nascita.value ? Number(nascita.value) : null, attivita: vita.value, obiettivo: meta.value, altezza: Number(altezza.value), peso: Number(peso.value) }));
+    if (base && capo && !baseNegata(nuovo)) Object.assign(base, validaPiano(menuBase(nuovo)).piano); // pane e olio dipendono dal fabbisogno
     if (p) stato.persone[stato.persone.indexOf(p)] = nuovo; else stato.persone.push(nuovo);
     chiudi(); registra();
   } }, h('h2', {}, p ? 'Modifica persona' : 'Nuova persona'), campo('Nome o soprannome', nome), all, campo('Altri alimenti da escludere per allergia', altre), campo('Alimenti preferiti', si), campo('Alimenti non graditi', no),
     h('p', { class: 'tenue' }, 'Per allergie e alimenti non graditi l\'app propone sempre alternative, che puoi cambiare.'),
     h('h3', {}, 'Se il piano non scrive le quantità'), h('p', { class: 'tenue' }, `Facoltativi. Servono a proporre quantità indicative, partendo dalle porzioni standard e dal fabbisogno medio. Se il piano scrive le quantità, valgono sempre quelle.`),
-    campo('Sesso', sesso), campo('Anno di nascita', nascita), campo('Altezza in cm', altezza), campo('Peso in kg', peso), h('p', { class: 'tenue' }, 'Con altezza e peso il calcolo è più preciso. Se la persona sta crescendo, aggiornali ogni pochi mesi.'), campo('Stile di vita', vita), campo('Obiettivo del piano', meta), capo ? null : h('p', { class: 'tenue' }, 'Nome, obiettivo e piano li cambia chi gestisce la casa.'), h('p', { class: 'tenue' }, `Fonti: ${FONTE_ENERGIA}; ${FONTE_BASALE}; ${FONTE_PORZIONI}.`),
+    campo('Sesso', sesso), campo('Anno di nascita', nascita), campo('Altezza in cm', altezza), campo('Peso in kg', peso), h('p', { class: 'tenue' }, 'Con altezza e peso il calcolo è più preciso. Se la persona sta crescendo, aggiornali ogni pochi mesi.'), campo('Stile di vita', vita), campo('Obiettivo del piano', meta), fermo && capo ? h('p', { class: 'tenue' }, 'Con il menu di base l\'obiettivo resta mantenere il peso: per cambiarlo serve il piano di un professionista.') : null, capo ? null : h('p', { class: 'tenue' }, 'Nome, obiettivo e piano li cambia chi gestisce la casa.'), h('p', { class: 'tenue' }, `Fonti: ${FONTE_ENERGIA}; ${FONTE_BASALE}; ${FONTE_PORZIONI}.`),
     giorni.length ? [h('h3', {}, 'Quale piano in quale giorno'), giorni.map((s, i) => campo(GIORNI[i], s))] : null,
     h('div', { class: 'azioni' }, h('button', { class: 'primario' }, 'Salva'), annulla(), p && capo ? bottone('Elimina', () => { if (confirm(`Eliminare ${p.nome} e i suoi piani?`)) { stato.persone = stato.persone.filter(q => q !== p); stato.piani = stato.piani.filter(q => q.personaId !== p.id); stato.eventi = stato.eventi.map(e => ({ ...e, persone: e.persone.filter(i => i !== p.id), via: e.persone.length === 1 && e.persone[0] === p.id })).filter(e => !e.via).map(({ via, ...e }) => e); chiudi(); registra(); } }, 'pericolo') : null)));
+}
+/** Per chi non e' seguito da un professionista. La dichiarazione non viene salvata: e' un dato sulla salute. */
+function finestraBase(p) {
+  const no = baseNegata(p), ok = h('input', { type: 'checkbox' }), titolo = h('h2', {}, 'Menu di base per ' + p.nome);
+  if (no) return apri(titolo, h('p', { class: no === 'profilo' ? '' : 'avviso' }, NEGATA[no]), h('div', { class: 'azioni' }, no === 'profilo' ? bottone('Completa i dati', () => finestraPersona(p), 'primario') : null, annulla()));
+  const usa = bottone('Usa il menu di base', () => {
+    const id = nuovoId(); stato.piani.push({ ...validaPiano(menuBase(p)).piano, id, personaId: p.id, spostabile: true, base: true });
+    p.pianoPerGiorno = Array(7).fill(id); chiudi(); registra(); messaggio('Menu di base aggiunto: ora vai in Menu e crealo');
+  }, 'primario');
+  usa.disabled = true; ok.addEventListener('change', () => { usa.disabled = !ok.checked; });
+  apri(titolo, h('p', {}, h('b', {}, 'Non è una dieta. '), 'Sono pasti comuni con le porzioni e le frequenze che le linee guida CREA consigliano agli adulti sani, regolati sul fabbisogno medio. Allergie e gusti vengono applicati come sempre.'),
+    h('p', {}, 'Non va bene per chi ha una malattia, segue una terapia o una dieta prescritta, ha o ha avuto un disturbo alimentare, è in gravidanza o allatta: in questi casi serve un professionista.'),
+    h('p', { class: 'tenue' }, `Fonte: ${FONTE_BASE}. Alimenti e abbinamenti li ha scelti l'app. Quando avrai un piano vero, caricandolo prenderà il posto di questo.`),
+    h('div', { class: 'riga' }, h('label', {}, ok, `Nessuno di questi casi riguarda ${p.nome}`)), h('div', { class: 'azioni' }, usa, annulla()));
 }
 function finestraImporta(p, testo = '') {
   const area = h('textarea', { value: testo, 'aria-label': 'Risposta di Claude', placeholder: 'Incolla qui la risposta' }), esito = h('div');
@@ -365,14 +389,14 @@ function finestraImporta(p, testo = '') {
       else finestraConferma(p, piani, area.value);
     }, 'primario'), annulla()));
 }
-const nomeAlimento = i => `${chiamato(i)} ${quanto(i) || '(quantità non indicata)'}${i.allergeni.length ? ' [' + i.allergeni.join(', ') + ']' : ''}`;
+const nomeAlimento = (i, base) => `${chiamato(i)} ${quanto(i) || (base === true ? '' : '(quantità non indicata)')}${i.allergeni.length ? ' [' + i.allergeni.join(', ') + ']' : ''}`;
 function dettaglioPiano(x) {
   return h('section', { class: 'scheda' }, h('h2', {}, x.nome),
     x.dubbi.length ? h('div', { class: 'avviso grave' }, h('b', {}, 'Punti dubbi segnalati nella lettura'), h('ul', {}, x.dubbi.map(d => h('li', {}, d)))) : null,
-    [...GIORNI.map((g, i) => [i, g]), [null, 'Tutti i giorni']].map(([g, nome]) => { const v = x.menu.filter(m => m.giorno === g).sort((a, b) => PASTI.indexOf(a.pasto) - PASTI.indexOf(b.pasto)); return v.length ? [h('h2', {}, nome), v.map(m => [h('h3', {}, NOMI_PASTI[m.pasto] + (m.componente === 'principale' ? '' : ' - ' + m.componente) + (m.opzioni.length > 1 ? ' (una a scelta)' : '')), h('ul', {}, m.opzioni.map(o => h('li', {}, h('b', {}, (o.ingredienti.length === 1 ? comune(o.nome) : o.nome) + ': '), o.ingredienti.map(nomeAlimento).join(', '))))])] : null; }),
-    x.scambi.length ? [h('h2', {}, 'Scambi'), x.scambi.map(s => h('p', {}, h('b', {}, s.nome + (s.pasti.length ? ` (${s.pasti.join(', ')})` : '') + ': '), s.alimenti.map(nomeAlimento).join(' = ')))] : null,
+    [...GIORNI.map((g, i) => [i, g]), [null, 'Tutti i giorni']].map(([g, nome]) => { const v = x.menu.filter(m => m.giorno === g).sort((a, b) => PASTI.indexOf(a.pasto) - PASTI.indexOf(b.pasto)); return v.length ? [h('h2', {}, nome), v.map(m => [h('h3', {}, NOMI_PASTI[m.pasto] + (m.componente === 'principale' ? '' : ' - ' + m.componente) + (m.opzioni.length > 1 ? ' (una a scelta)' : '')), h('ul', {}, m.opzioni.map(o => h('li', {}, h('b', {}, (o.ingredienti.length === 1 ? comune(o.nome) : o.nome) + ': '), o.ingredienti.map(i => nomeAlimento(i, x.base).trim().replace('  ', ' ')).join(', '))))])] : null; }),
+    x.scambi.length ? [h('h2', {}, 'Scambi'), x.scambi.map(s => h('p', {}, h('b', {}, s.nome + (s.pasti.length ? ` (${s.pasti.join(', ')})` : '') + ': '), s.alimenti.map(i => nomeAlimento(i)).join(' = ')))] : null,
     x.frequenze.length ? [h('h2', {}, 'Frequenze settimanali'), h('ul', {}, x.frequenze.map(f => h('li', {}, `${f.gruppo}: ${[f.min != null && 'almeno ' + f.min, f.max != null && 'al massimo ' + f.max].filter(Boolean).join(', ')}${f.pasti.length ? ' (' + f.pasti.join(', ') + ')' : ''}`)))] : null,
-    x.note.length ? [h('h2', {}, 'Note del professionista'), h('ul', {}, x.note.map(n => h('li', {}, n)))] : null);
+    x.note.length ? [h('h2', {}, x.base ? 'Note' : 'Note del professionista'), h('ul', {}, x.note.map(n => h('li', {}, n)))] : null);
 }
 function senzaQuantita(piani) {
   const tutti = piani.flatMap(x => [...x.menu.flatMap(m => m.opzioni.flatMap(o => o.ingredienti)), ...x.scambi.flatMap(s => s.alimenti)]), n = tutti.filter(i => i.qta == null).length;
@@ -380,6 +404,10 @@ function senzaQuantita(piani) {
 }
 function finestraConferma(p, piani, testo) {
   const ok = h('input', { type: 'checkbox' }), sposta = h('input', { type: 'checkbox', checked: true }), salvaBtn = bottone('Salva il piano', () => {
+    if (piani.some(x => x.menu.length)) { // il piano di un professionista sostituisce il menu di base
+      const via = new Set(stato.piani.filter(x => x.personaId === p.id && x.base).map(x => x.id));
+      stato.piani = stato.piani.filter(x => !via.has(x.id)); p.pianoPerGiorno = p.pianoPerGiorno.map(g => (via.has(g) ? null : g));
+    }
     for (const x of piani) {
       const id = nuovoId(); stato.piani.push({ ...x, id, personaId: p.id, spostabile: sposta.checked });
       if (x.menu.length) p.pianoPerGiorno = p.pianoPerGiorno.map(g => g || id);
