@@ -23,6 +23,7 @@ Web app in JavaScript senza dipendenze ne' build. Interfaccia e codice in italia
 - `js/testo.js`: confronto dei nomi (singolare/plurale, accenti). `js/alimenti.js`: allergeni, gruppi, reparti, freschi.
 - `js/formato.js`: formato del piano, controllo e richiesta da copiare in chat (`RICHIESTA`).
 - `js/motore.js`: menu (ricerca casuale con seme, quindi ripetibile), controllo finale, cotture da unire.
+- Nomi al singolare ("pisello"): `comune` in `js/abbinamenti.js` li mostra al plurale senza toccare i dati salvati, quindi menu e spunte restano validi. Dal 29/12/2026 `RICHIESTA` chiede i nomi come in una lista della spesa.
 - `js/abbinamenti.js`: dagli alimenti sciolti al piatto. Tabella `COPPIE` (carboidrato x secondo, da -2 a 2), verdure di stagione, alimenti concreti per le voci generiche (`concreti`), nome del piatto (`componi`).
 - `js/spesa.js`: liste. `js/stato.js`: forma, controllo e salvataggio sul dispositivo. `js/app.js`: viste. `js/elementi.js`: elementi comuni della pagina.
 - `js/casa.js`: accesso, inviti, chi puo' fare cosa (solo per l'interfaccia: i permessi veri sono in `firestore.rules`). `js/nuvola.js`: unico file che parla con Firebase. `js/documenti.js`: da stato a documenti e ritorno, solo calcoli. `js/configurazione.js`: progetto Firebase (valori pubblici).

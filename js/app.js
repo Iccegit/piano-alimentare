@@ -5,7 +5,7 @@ import { leggiRisposta, validaPiano, RICHIESTA, GIORNI, PASTI, NOMI_PASTI } from
 import { ALLERGENI, REPARTI, POSTI, codiceAllergene } from './alimenti.js';
 import { separa, sconosciuti } from './gusti.js';
 import { generaMenu, verifica, aggiornato, stessoPiano, alternative, cottureUnite, lunediDi, aggiungiGiorni, saltato, eventiDi, fuoriPiano, pianiDi } from './motore.js';
-import { componi, conIlResto } from './abbinamenti.js';
+import { componi, conIlResto, comune } from './abbinamenti.js';
 import { fabbisogno, conMisure, riduzioneNegata, traguardo, taraturaDi, porzioniDi, conStima, etaDi, minorenne, SESSI, ATTIVITA, OBIETTIVI } from './fabbisogno.js';
 import { FONTE_ENERGIA, FONTE_BASALE, FONTE_PORZIONI } from './tabelle.js';
 import { calcolaSpesa, formatta, quantita, quanto, presa } from './spesa.js';
@@ -59,11 +59,12 @@ function crea(seme) {
   stato.menu[settimana] = generaMenu(stato, settimana, seme);
   registra();
 }
-const descrivi = v => v.ingredienti.map(i => `${i.alimento} ${quanto(i).replaceAll(' ', '\u00a0')}`.trim()).join(', ');
-const testoScambi = v => v.scambi.map(s => (s.a ? `${s.a} al posto di ${s.da}` : `senza ${s.da}`)).join(', ');
+const chiamato = i => comune(i.alimento, i.unita === 'pz' && i.qta === 1);
+const descrivi = v => v.ingredienti.map(i => `${chiamato(i)} ${quanto(i).replaceAll(' ', '\u00a0')}`.trim()).join(', ');
+const testoScambi = v => v.scambi.map(s => (s.a ? `${comune(s.a)} al posto di ${comune(s.da)}` : `senza ${comune(s.da)}`)).join(', ');
 /** Con una sostituzione il nome originale ingannerebbe ("Merluzzo con insalata" senza merluzzo). */
 const titolo = v => {
-  const t = !v.scambi.length ? v.nome : v.ingredienti.map(i => i.alimento).filter(n => !/^(olio|sale)\b/i.test(n)).join(', ') || v.nome;
+  const solo = v.ingredienti.length === 1 && v.ingredienti[0].alimento.toLowerCase() === v.nome.toLowerCase(), t = solo ? chiamato(v.ingredienti[0]) : !v.scambi.length ? v.nome : v.ingredienti.map(chiamato).filter(n => !/^(olio|sale)\b/i.test(n)).join(', ') || v.nome;
   return t[0].toUpperCase() + t.slice(1);
 };
 /** Voce come va mostrata a quella persona: con le quantita' indicative dove il piano non le scrive. */
@@ -76,9 +77,9 @@ function taratura(m, p) { if (!tarature.has(p.id)) tarature.set(p.id, taraturaDi
 const piattoDi = (m, g, pasto, id) => (pasto === 'pranzo' || pasto === 'cena' ? componi((m.giorni[g]?.[id]?.voci || []).filter(v => v.pasto === pasto)) : null);
 const daScelta = v => (v.scelti?.length ? h('span', { class: 'tenue' }, `Il piano dice "${[...new Set(v.scelti.map(s => s.da))].join('", "')}": l'alimento lo propone l'app`) : null);
 /** Ingredienti da scrivere sotto il titolo: niente se direbbero solo la stessa cosa. */
-const sotto = v => { const t = v.ingredienti.length === 1 && v.ingredienti[0].alimento.toLowerCase() === titolo(v).toLowerCase() ? quanto(v.ingredienti[0]).replaceAll(' ', '\u00a0') : descrivi(v); return t.toLowerCase() === titolo(v).toLowerCase() ? '' : t; };
+const sotto = v => { const t = v.ingredienti.length === 1 && chiamato(v.ingredienti[0]).toLowerCase() === titolo(v).toLowerCase() ? quanto(v.ingredienti[0]).replaceAll(' ', '\u00a0') : descrivi(v); return t.toLowerCase() === titolo(v).toLowerCase() ? '' : t; };
 const manca = (...v) => {
-  const senza = v.flatMap(x => x.ingredienti).filter(i => !apporto(i)), nomi = l => [...new Set(l.map(i => i.alimento))].join(', ');
+  const senza = v.flatMap(x => x.ingredienti).filter(i => !apporto(i)), nomi = l => [...new Set(l.map(chiamato))].join(', ');
   const q = nomi(senza.filter(i => i.qta == null)), n = nomi(senza.filter(i => i.qta != null)), t = [q && `quantità non indicata per: ${q}`, n && `manca il valore di: ${n}`].filter(Boolean);
   return t.length ? ` (${t.join('; ')})` : '';
 };
@@ -364,11 +365,11 @@ function finestraImporta(p, testo = '') {
       else finestraConferma(p, piani, area.value);
     }, 'primario'), annulla()));
 }
-const nomeAlimento = i => `${i.alimento} ${quanto(i) || '(quantità non indicata)'}${i.allergeni.length ? ' [' + i.allergeni.join(', ') + ']' : ''}`;
+const nomeAlimento = i => `${chiamato(i)} ${quanto(i) || '(quantità non indicata)'}${i.allergeni.length ? ' [' + i.allergeni.join(', ') + ']' : ''}`;
 function dettaglioPiano(x) {
   return h('section', { class: 'scheda' }, h('h2', {}, x.nome),
     x.dubbi.length ? h('div', { class: 'avviso grave' }, h('b', {}, 'Punti dubbi segnalati nella lettura'), h('ul', {}, x.dubbi.map(d => h('li', {}, d)))) : null,
-    [...GIORNI.map((g, i) => [i, g]), [null, 'Tutti i giorni']].map(([g, nome]) => { const v = x.menu.filter(m => m.giorno === g).sort((a, b) => PASTI.indexOf(a.pasto) - PASTI.indexOf(b.pasto)); return v.length ? [h('h2', {}, nome), v.map(m => [h('h3', {}, NOMI_PASTI[m.pasto] + (m.componente === 'principale' ? '' : ' - ' + m.componente) + (m.opzioni.length > 1 ? ' (una a scelta)' : '')), h('ul', {}, m.opzioni.map(o => h('li', {}, h('b', {}, o.nome + ': '), o.ingredienti.map(nomeAlimento).join(', '))))])] : null; }),
+    [...GIORNI.map((g, i) => [i, g]), [null, 'Tutti i giorni']].map(([g, nome]) => { const v = x.menu.filter(m => m.giorno === g).sort((a, b) => PASTI.indexOf(a.pasto) - PASTI.indexOf(b.pasto)); return v.length ? [h('h2', {}, nome), v.map(m => [h('h3', {}, NOMI_PASTI[m.pasto] + (m.componente === 'principale' ? '' : ' - ' + m.componente) + (m.opzioni.length > 1 ? ' (una a scelta)' : '')), h('ul', {}, m.opzioni.map(o => h('li', {}, h('b', {}, (o.ingredienti.length === 1 ? comune(o.nome) : o.nome) + ': '), o.ingredienti.map(nomeAlimento).join(', '))))])] : null; }),
     x.scambi.length ? [h('h2', {}, 'Scambi'), x.scambi.map(s => h('p', {}, h('b', {}, s.nome + (s.pasti.length ? ` (${s.pasti.join(', ')})` : '') + ': '), s.alimenti.map(nomeAlimento).join(' = ')))] : null,
     x.frequenze.length ? [h('h2', {}, 'Frequenze settimanali'), h('ul', {}, x.frequenze.map(f => h('li', {}, `${f.gruppo}: ${[f.min != null && 'almeno ' + f.min, f.max != null && 'al massimo ' + f.max].filter(Boolean).join(', ')}${f.pasti.length ? ' (' + f.pasti.join(', ') + ')' : ''}`)))] : null,
     x.note.length ? [h('h2', {}, 'Note del professionista'), h('ul', {}, x.note.map(n => h('li', {}, n)))] : null);

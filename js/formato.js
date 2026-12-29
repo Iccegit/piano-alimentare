@@ -139,7 +139,7 @@ CAMPI
 - "scambi": tabelle di equivalenza. Ogni alimento con la sua quantità equivalente, null se il piano non la indica. "pasti" solo se la tabella vale per certi pasti, altrimenti [].
 - "frequenze": volte a settimana per gruppo. "min" e "max" interi, null se non indicati. "pasti" solo se specificato, altrimenti []. Le frequenze giornaliere vanno in "note". Il pasto libero va qui come gruppo "pasto libero".
 - Per ogni alimento, anche negli scambi:
-  - "alimento": nome al singolare, breve e sempre uguale in tutto il file (es. "pasta", "petto di pollo").
+  - "alimento": nome breve, come si scrive in una lista della spesa e sempre uguale in tutto il file (es. "pasta", "petto di pollo", "piselli", "noci", "uova").
   - "unita": g, ml, pz oppure la misura scritta nel piano (es. cucchiaio).
   - "gruppi": usa gli stessi nomi di "frequenze" (es. "pesce", "legumi", "carne rossa", "carne bianca", "uova", "formaggi", "verdura", "frutta", "cereali").
   - "allergeni": quelli contenuti di norma, scelti tra glutine, latte, uova, pesce, crostacei, molluschi, arachidi, guscio, soia, sedano, senape, sesamo, solfiti, lupini.

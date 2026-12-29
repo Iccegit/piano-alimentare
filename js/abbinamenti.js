@@ -133,6 +133,16 @@ export const base = nome => chiave(nome).split(' ').filter(p => !DETTAGLI.has(p)
 
 // ---------- nome del piatto ----------
 const PLURALE = Object.fromEntries(l('cece ceci,lenticchia lenticchie,pisello piselli,fava fave,fagiolo fagioli,lupino lupini,uovo uova,gambero gamberi,calamaro calamari,sardina sardine,sarda sarde,acciuga acciughe,seppia seppie,zucchina zucchine,carota carote,finocchio finocchi,broccolo broccoli,spinacio spinaci,carciofo carciofi,pomodoro pomodori,peperone peperoni,melanzana melanzane,fungo funghi').map(x => x.split(' ')));
+/** Come `PLURALE`, ma solo per la prima parola: "pomodori" si', "passata di pomodoro" resta. */
+const COMUNE = { ...PLURALE, ...Object.fromEntries(l('noce noci,mandorla mandorle,nocciola nocciole,pistacchio pistacchi,anacardo anacardi,arachide arachidi,oliva olive,patata patate,cipolla cipolle,cozza cozze,vongola vongole,scampo scampi,mollusco molluschi,galletta gallette,cavolino cavolini,asparago asparagi,fagiolino fagiolini,cetriolo cetrioli,ravanello ravanelli,fragola fragole,mirtillo mirtilli,lampone lamponi').map(x => x.split(' '))) };
+const AGGETTIVI = Object.fromEntries(l('secco secchi,secca secche,fresco freschi,fresca fresche,dolce dolci,verde verdi,bianco bianchi,bianca bianche,rosso rossi,rossa rosse,nero neri,nera nere,surgelato surgelati,surgelata surgelate').map(x => x.split(' ')));
+/** Nome da mostrare: molti piani arrivano al singolare ("pisello", "cece"). Con `uno` (un solo pezzo) resta com'e'. I dati non cambiano. */
+export function comune(alimento, uno = false) {
+  const p = alimento.split(' '), primo = p[0].toLowerCase();
+  if (uno || !Object.hasOwn(COMUNE, primo) || /^noce (moscata|di )/i.test(alimento)) return alimento;
+  const giusto = (x, y) => (/^[A-Z]/.test(x) ? y[0].toUpperCase() + y.slice(1) : y);
+  return [giusto(p[0], COMUNE[primo]), ...p.slice(1).map((x, i, t) => (t.slice(0, i + 1).every(y => Object.hasOwn(AGGETTIVI, y.toLowerCase())) ? AGGETTIVI[x.toLowerCase()] : x))].join(' ');
+}
 const nome = i => i.alimento.toLowerCase().replace(/\s*(secch[ie]|al naturale|in scatola|in barattolo|fresch[ie]|sgrassato|senza pelle)\b/g, '').replace(/^patat[ae] (dolc[ei]|bianc\S+)/, (_, x) => (x[0] === 'd' ? 'patate dolci' : 'patate')).replace(/^patata$/, 'patate').split(' ').map(p => (Object.hasOwn(PLURALE, p) ? PLURALE[p] : p)).join(' ').trim();
 /** "Quinoa con ceci e zucca", "Orata con patate e finocchi". null se il pasto non e' fatto di alimenti sciolti. */
 export function componi(voci) {

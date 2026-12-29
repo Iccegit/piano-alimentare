@@ -3,6 +3,7 @@ import { chiave, contiene } from './testo.js';
 import { repartoDi, postoDi, REPARTI } from './alimenti.js';
 import { eventiDi, saltato, aggiungiGiorni } from './motore.js';
 import { conStima, taraturaDi } from './fabbisogno.js';
+import { comune } from './abbinamenti.js';
 import { DA_DEFINIRE } from './sostituti.js';
 import { PASTI } from './formato.js';
 
@@ -72,7 +73,7 @@ export function calcolaSpesa(stato, settimana, menu) {
   const fine = aggiungiGiorni(settimana, 6);
   for (const e of stato.eventi) if (e.data >= settimana && e.data <= fine) for (const [i, nome] of e.comprare.entries())
     liste[0].m.set(`evento ${e.id} ${i}`, { k: `evento ${e.id} ${i}`, nome: `${nome} (${e.nome})`, reparto: 'Altro', q: {}, evento: true });
-  return liste.map(({ m, ...l }) => ({ ...l, voci: [...m.values()].sort((a, b) => REPARTI.indexOf(a.reparto) - REPARTI.indexOf(b.reparto) || a.nome.localeCompare(b.nome, 'it')) }));
+  return liste.map(({ m, ...l }) => ({ ...l, voci: [...m.values()].map(v => (v.evento ? v : { ...v, nome: comune(v.nome, l.tipo !== 'scorta' && Object.keys(v.q).join() === 'pz' && v.q.pz <= 1) })).sort((a, b) => REPARTI.indexOf(a.reparto) - REPARTI.indexOf(b.reparto) || a.nome.localeCompare(b.nome, 'it')) }));
 }
 
 /** La spunta vale finche' la quantita' richiesta non supera quella gia' presa. */

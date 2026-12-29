@@ -12,6 +12,7 @@ import { proposte, DA_DEFINIRE } from '../js/sostituti.js';
 import { TABELLA } from '../js/nutrienti.js';
 import { PRODOTTI, MENU_RAPIDI } from '../js/mcdonalds.js';
 import { totale, nonAdatto, previsto, righe } from '../js/fuori.js';
+import { comune } from '../js/abbinamenti.js';
 import { PIANO_GIORNI, PIANO_OPZIONI } from '../js/esempio.js';
 
 const S = '2027-01-04';
@@ -168,7 +169,7 @@ test('scorte: quantita\' mensili comprabili, olio su una riga sola', () => {
   const d = { menu: [{ pasto: 'cena', opzioni: [{ nome: 'x', ingredienti: [o('olio evo', 10), o('olio', 5), o('origano', 1), o('sale', null), o('pasta', 80), o('miele', 1, 'cucchiaino'), o('carota', 33), o('cipolla', 0.25, 'pz')] }] }] };
   const s = { ...vuoto(), persone: [persona('A', 'p')], piani: [piano('p', 'A', d)] }, l = calcolaSpesa(s, S, generaMenu(s, S, 1)), q = Object.fromEntries(l[1].voci.map(v => [v.nome, quantita(v, true)]));
   assert.deepEqual(q, { 'olio extravergine': '450 g', origano: '1 confezione', sale: '1 confezione', pasta: '2,4 kg', miele: '1 confezione' });
-  assert.equal(quantita(l[2].voci.find(v => v.nome === 'carota')), '100 g'); assert.equal(quantita(l[0].voci.find(v => v.nome === 'cipolla')), '2 pz');
+  assert.equal(quantita(l[2].voci.find(v => v.nome === 'carote')), '100 g'); assert.equal(quantita(l[0].voci.find(v => v.nome === 'cipolle')), '2 pz');
 });
 test('dati della prima versione ancora leggibili', () => { const { posti, scorte, ...v } = vuoto(); assert.deepEqual(normalizza({ ...v, freschi: { ris: true } }).posti, { ris: 'freschi' }); });
 test('valori: solo quando il nome corrisponde davvero', () => {
@@ -413,4 +414,11 @@ test('stime nella spesa: "circa" solo dove serve; il menu non cambia e il profil
   assert.match(pane(), /circa \d+/); assert.deepEqual(firma(s, S), prima);
   const n = normalizza(JSON.parse(JSON.stringify(s))).persone[0]; assert.deepEqual([n.sesso, n.nascita, n.attivita, n.obiettivo, n.altezza, n.peso], ['m', ANNO - 40, 'normale', 'mantenere', 175, 70.5]);
   const cattivo = normalizza({ ...JSON.parse(JSON.stringify(s)), persone: [{ ...s.persone[0], sesso: 'constructor', nascita: '1980', attivita: 'x', obiettivo: 3, altezza: 0, peso: 'x' }] }).persone[0]; assert.ok(!('altezza' in cattivo) && !('peso' in cattivo)); assert.ok(!('sesso' in cattivo) && !('nascita' in cattivo) && !('attivita' in cattivo) && !('obiettivo' in cattivo));
+});
+
+test('nomi al singolare mostrati come si dicono', () => {
+  for (const [a, b] of [['pisello', 'piselli'], ['Pisello', 'Piselli'], ['cece', 'ceci'], ['oliva verde', 'olive verdi'], ['patata dolce', 'patate dolci'], ['lenticchia secca', 'lenticchie secche'], ['noce', 'noci'], ['noce moscata', 'noce moscata'], ['noce di cocco', 'noce di cocco'], ['passata di pomodoro', 'passata di pomodoro'], ['pomodoro', 'pomodori'], ['pasta', 'pasta'], ['petto di pollo', 'petto di pollo'], ['piselli', 'piselli'], ['calamaro', 'calamari']]) assert.equal(comune(a), b);
+  assert.equal(comune('uovo', true), 'uovo');
+  const s = base(); s.eventi = []; const nomi = (q, u) => { const m = { giorni: Array.from({ length: 7 }, (_, g) => (g ? {} : { [s.persone[0].id]: { voci: [{ pasto: 'cena', componente: 'secondo', nome: 'x', scambi: [], ingredienti: [{ alimento: 'uovo', qta: q, unita: u, gruppi: [], allergeni: [] }] }] } })) }; return calcolaSpesa(s, S, m).flatMap(l => l.voci).map(v => v.nome + '|' + v.k); };
+  assert.deepEqual(nomi(1, 'pz'), ['uovo|uov']); assert.deepEqual(nomi(2, 'pz'), ['uova|uov']);
 });
