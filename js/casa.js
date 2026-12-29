@@ -90,7 +90,7 @@ function contenuto() {
   if (!rete.utente) return [titolo, t('Menu, spesa ed eventi diventano gli stessi su tutti i telefoni della casa.'), h('div', { class: 'azioni' }, bottone('Accedi con Google', prova(N.accedi), 'primario')),
     nota('I dati della casa, compresi piani, allergie e misure, vengono salvati su Firebase, un servizio di Google, in un archivio che possono leggere solo i membri della casa e l\'amministratore dell\'app. Di Google l\'app usa solo nome e indirizzo dell\'account, per riconoscerti. Chi entra a nome di un minorenne deve avere il consenso di un genitore.')];
   const chi = nota('Accesso con ', rete.utente.email || rete.utente.displayName || 'account Google', '. ', h('button', { type: 'button', class: 'leggero', onclick: inCasa() ? esci : () => via() }, 'Esci'));
-  if (inv) return [titolo, t('Entrando vedrai il menu, la spesa e gli eventi della casa di chi ti ha invitato.'), inCasa() ? nota('Ora sei in un\'altra casa: entrando passi a questa.') : app.stato().persone.length ? nota('I dati già presenti su questo telefono restano da parte, non vengono caricati nella casa.') : null, chi,
+  if (inv) return [titolo, t('Entrando vedrai il menu, la spesa e gli eventi della casa di chi ti ha invitato.'), inCasa() ? nota('Ora sei in un\'altra casa: entrando passi a questa.') : app.stato().persone.length ? nota('I dati già presenti su questo telefono restano da parte. Se la casa è ancora vuota e la gestisci tu, potrai caricarli dopo.') : null, chi,
     h('div', { class: 'azioni' }, bottone('Entra nella casa', prova(async () => {
       const no = await N.entra(rete.utente, inv.casa, inv.codice); localStorage.removeItem(INVITO);
       if (no) { messaggio(no); return mostra(); }
@@ -108,21 +108,30 @@ function contenuto() {
 // ---------- sezione nella scheda Persone ----------
 export function sezioneCasa() {
   if (!inCasa()) return h('section', { class: 'scheda' }, h('h2', {}, 'Più telefoni'), h('p', { class: 'tenue' }, 'Ora i dati stanno solo su questo telefono. Con un account Google puoi condividere menu e spesa con chi vive con te.'), h('div', { class: 'azioni' }, bottone('Usa su più telefoni', finestraAccesso)));
-  const x = io(), persone = app.stato().persone, nomeDi = id => persone.find(p => p.id === id)?.nome || 'persona non più in elenco', membri = rete.casa.membri(), inviti = x.capo ? rete.casa.inviti() : [], mio = x.admin ? 'amministratore' : x.capo ? 'responsabile' : 'membro';
+  const x = io(), persone = app.stato().persone, nomeDi = id => persone.find(p => p.id === id)?.nome || 'da collegare a una persona', membri = rete.casa.membri(), inviti = x.capo ? rete.casa.inviti() : [], mio = x.admin ? 'amministratore' : x.capo ? 'responsabile' : 'membro';
   return h('section', { class: 'scheda' }, h('h2', {}, rete.casa.nome()), h('p', { class: 'tenue' }, `Dati condivisi con la casa. Il tuo accesso: ${mio}.`),
     membri.map(m => h('div', { class: 'riga' }, h('span', { class: 'nome voce' }, m.nome + (m.uid === x.uid ? ' (tu)' : ''), h('span', { class: 'tenue sotto' }, `${nomeDi(m.personaId)}, ${m.ruolo}`)), x.capo && m.uid !== x.uid ? h('button', { type: 'button', 'aria-label': `Togli ${m.nome} dalla casa`, onclick: () => { if (confirm(`Togliere l'accesso a ${m.nome}? Il suo piano e i suoi dati restano nella casa.`)) prova(() => N.togliMembro(leggi(CASA).id, m.uid))(); } }, 'togli') : null)),
-    inviti.map(i => h('div', { class: 'riga' }, h('span', { class: 'nome voce' }, `Invito per ${nomeDi(i.personaId)}`, h('span', { class: 'tenue sotto' }, `${i.ruolo}, non ancora usato, scade il ${new Date(i.scade).toLocaleDateString('it-IT')}`)), h('button', { type: 'button', 'aria-label': `Annulla l'invito per ${nomeDi(i.personaId)}`, onclick: () => prova(() => N.annullaInvito(leggi(CASA).id, i.codice))() }, 'annulla'))),
-    h('div', { class: 'azioni' }, x.capo && persone.length ? bottone('Invita', finestraInvito, membri.length ? '' : 'primario') : null, rete.admin || rete.case?.length > 1 ? bottone('Cambia casa', finestraCase) : null, bottone('Esci', esci)));
+    inviti.map(i => h('div', { class: 'riga' }, h('span', { class: 'nome voce' }, i.personaId ? `Invito per ${nomeDi(i.personaId)}` : 'Invito per chi gestirà la casa', h('span', { class: 'tenue sotto' }, `${i.ruolo}, non ancora usato, scade il ${new Date(i.scade).toLocaleDateString('it-IT')}`)), h('button', { type: 'button', 'aria-label': `Annulla l'invito ${i.personaId ? 'per ' + nomeDi(i.personaId) : ''}`.trim(), onclick: () => prova(() => N.annullaInvito(leggi(CASA).id, i.codice))() }, 'annulla'))),
+    h('div', { class: 'azioni' }, x.capo ? bottone('Invita', finestraInvito, membri.length ? '' : 'primario') : null, rete.admin || rete.case?.length > 1 ? bottone('Cambia casa', finestraCase) : null, bottone('Esci', esci)));
 }
 function finestraCase() { pannello = h('div', {}, contenuto()); apri(pannello, h('div', { class: 'azioni' }, annulla())); }
+/** Chi e' entrato prima che ci fossero le persone, o dopo un ripristino con altri dati, dice qui chi e'. */
+export function chiSei() {
+  const x = io(), persone = app.stato().persone, io_ = rete.fase === 'casa' && x.capo && rete.casa.membri().find(m => m.uid === x.uid); if (!io_ || !persone.length || persone.some(p => p.id === io_.personaId)) return null;
+  const presi = new Set(rete.casa.membri().map(m => m.personaId));
+  return h('section', { class: 'scheda' }, h('h2', {}, 'Quale persona sei?'), h('p', { class: 'tenue' }, 'Serve a riconoscere i tuoi piatti e a farti decidere se mostrare il tuo piano agli altri.'), h('div', { class: 'azioni' }, persone.filter(p => !presi.has(p.id)).map(p => bottone(p.nome, prova(() => N.collegaPersona(leggi(CASA).id, x.uid, p.id))))));
+}
+async function creaLink(personaId, ruolo, nome) {
+  const casa = leggi(CASA).id, link = `${location.origin}${location.pathname}#invito=${casa}.${await N.creaInvito(casa, personaId, ruolo)}`;
+  apri(h('h2', {}, 'Invito per ' + nome), h('p', {}, 'Manda questo link solo a questa persona: chi lo apre per primo entra al suo posto. Vale 7 giorni e una volta sola.'), h('p', { class: 'codice' }, link),
+    h('div', { class: 'azioni' }, navigator.share ? bottone('Condividi', () => navigator.share({ title: 'Piano alimentare', text: 'Entra nella nostra casa su Piano alimentare', url: link }).catch(() => {}), 'primario') : null, bottone('Copia il link', () => copia(link)), annulla()));
+}
 function finestraInvito() {
+  if (!app.stato().persone.length) return apri(h('h2', {}, 'Invita chi gestirà la casa'), h('p', {}, 'La casa è ancora vuota. Chi inviti entra come responsabile, può caricare i dati che ha già sul suo telefono e poi invitare gli altri.'), h('p', { class: 'tenue' }, RUOLI.responsabile[1]),
+    h('div', { class: 'azioni' }, bottone('Crea il link', prova(() => creaLink('', 'responsabile', 'chi gestirà la casa')), 'primario'), annulla()));
   const con = new Set(rete.casa.membri().map(m => m.personaId)), persone = [...app.stato().persone].sort((a, b) => con.has(a.id) - con.has(b.id)), chi = h('select', {}, persone.map(p => h('option', { value: p.id }, p.nome + (con.has(p.id) ? ' (ha già un accesso)' : '')))), ruolo = h('select', { onchange: () => { spiega.textContent = RUOLI[ruolo.value][1]; } }, Object.entries(RUOLI).map(([k, [t]]) => h('option', { value: k }, t))), spiega = h('p', { class: 'tenue' }, RUOLI.membro[1]);
   apri(h('form', { onsubmit: e => {
     e.preventDefault(); const p = persone.find(y => y.id === chi.value), r = ruolo.value;
-    prova(async () => {
-      const casa = leggi(CASA).id, link = `${location.origin}${location.pathname}#invito=${casa}.${await N.creaInvito(casa, p.id, r)}`;
-      apri(h('h2', {}, 'Invito per ' + p.nome), h('p', {}, 'Manda questo link solo a questa persona: chi lo apre per primo entra al suo posto. Vale 7 giorni e una volta sola.'), h('p', { class: 'codice' }, link),
-        h('div', { class: 'azioni' }, navigator.share ? bottone('Condividi', () => navigator.share({ title: 'Piano alimentare', text: 'Entra nella nostra casa su Piano alimentare', url: link }).catch(() => {}), 'primario') : null, bottone('Copia il link', () => copia(link)), annulla()));
-    })();
+    prova(() => creaLink(p.id, r, p.nome))();
   } }, h('h2', {}, 'Invita una persona'), campo('Chi', chi), campo('Accesso', ruolo), spiega, h('p', { class: 'tenue' }, 'Piano, misure e obiettivo di ciascuno li vedono la persona stessa e i responsabili. Allergie, gusti e menu li vede tutta la casa.'), h('div', { class: 'azioni' }, h('button', { class: 'primario' }, 'Crea il link'), annulla())));
 }

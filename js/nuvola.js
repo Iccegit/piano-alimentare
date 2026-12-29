@@ -48,6 +48,8 @@ export async function creaInvito(casa, personaId, ruolo) {
   const codice = casuale(28); await F.setDoc(rif('case', casa, 'inviti', codice), { ruolo, personaId, usato: '', scade: F.Timestamp.fromMillis(Date.now() + 7 * 864e5) }); return codice;
 }
 export const annullaInvito = (casa, codice) => F.deleteDoc(rif('case', casa, 'inviti', codice));
+/** A quale persona dell'elenco corrisponde un accesso: lo cambia solo chi gestisce la casa. */
+export const collegaPersona = (casa, uid, personaId) => F.updateDoc(rif('case', casa, 'membri', uid), { personaId });
 export const togliMembro = (casa, uid) => F.deleteDoc(rif('case', casa, 'membri', uid));
 /** Entra in una casa. Restituisce null se e' andata, altrimenti il motivo. */
 export async function entra(utente, casa, codice) {

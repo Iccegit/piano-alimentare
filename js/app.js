@@ -1,5 +1,5 @@
 import { $, h, icona, bottone, campo, spunte, lette, elenco, messaggio, apri, chiudi, annulla, copia } from './elementi.js';
-import { rete, avvia, inCasa, gestisce, sonoIo, puoPiatti, sezioneCasa } from './casa.js';
+import { rete, avvia, inCasa, gestisce, sonoIo, puoPiatti, sezioneCasa, chiSei } from './casa.js';
 import { carica, salva, vuoto, normalizza, nuovoId, eChiave, profilo } from './stato.js';
 import { leggiRisposta, validaPiano, RICHIESTA, GIORNI, PASTI, NOMI_PASTI } from './formato.js';
 import { ALLERGENI, REPARTI, POSTI, codiceAllergene } from './alimenti.js';
@@ -310,6 +310,7 @@ function profiloDi(p, piani) {
 }
 function vistaPersone() {
   return [
+    chiSei(),
     stato.persone.map(p => {
       const piani = pianiDi(stato, p), all = [...p.allergeni.map(a => ALLERGENI[a].nome), ...p.altreAllergie], dubbi = sconosciuti([...p.altreAllergie, ...p.nonPiace], piani);
       return h('section', { class: 'scheda' }, h('h2', {}, p.nome),

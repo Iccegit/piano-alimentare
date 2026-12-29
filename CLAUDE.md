@@ -63,6 +63,7 @@ Web app in JavaScript senza dipendenze ne' build. Interfaccia e codice in italia
 - `p.riservato`: persona di cui non si leggono piano e misure. `aggiornato` non ne confronta il piano; le sue porzioni indicative vengono da `menu.persone.<id>.porzioni` (`stimeCondivise`), che non contengono peso, eta' o obiettivo.
 - Firestore rimescola l'ordine dei campi: confronti e impronte passano da forme ordinate (`canonico`, `ordina`). Gli elenchi si ordinano per id.
 - L'accesso usa la finestra (popup), non il redirect: su GitHub Pages il redirect non funziona perche' il dominio di accesso e' diverso.
+- Casa vuota: si invita un responsabile senza persona (`personaId: ''`), che carica i dati del suo telefono ("Caricali nella casa") e poi dice chi e' (`chiSei`). Lo stesso riquadro serve dopo un ripristino con altri id.
 - All'uscita, o se si viene tolti dalla casa, la copia dei dati sul telefono viene cancellata.
 - Novita' nelle regole: vanno incollate di nuovo a mano nella console Firebase, altrimenti in rete restano le vecchie.
 
