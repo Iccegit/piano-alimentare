@@ -479,4 +479,12 @@ if (inCasa()) stato = vuoto();
 disegna();
 if (errore) messaggio(errore);
 navigator.storage?.persist?.();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  const sw = navigator.serviceWorker;
+  // Alla prima visita non c'e' ancora un controllo: quello che arriva non e' un aggiornamento.
+  if (sw.controller) sw.addEventListener('controllerchange', () => $('novita').replaceChildren(h('div', { class: 'avviso novita' }, h('span', {}, h('b', {}, 'Nuova versione pronta.'), ' I tuoi dati restano.'), bottone('Aggiorna', () => location.reload(), 'primario'))), { once: true });
+  sw.register('sw.js').then(r => {
+    // Una scheda lasciata aperta non si ricarica da sola: si controlla quando torna in primo piano.
+    let ultimo = Date.now(); document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - ultimo > 60000) { ultimo = Date.now(); r.update().catch(() => {}); } });
+  }).catch(() => {});
+}

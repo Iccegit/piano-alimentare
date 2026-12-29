@@ -104,6 +104,19 @@ const PORTA = 8137, URL_ = `http://localhost:${PORTA}/`, FOTO = process.env.FOTO
       assert.match(await profilo(15, 'forma'), /servono altezza e peso/); const forma = await profilo(15, 'forma', '163', '60.5'); assert.match(forma, /altezza e peso inseriti/); assert.doesNotMatch(forma, /kcal|servono altezza|60[.,]5/);
       await scheda('Menu'); assert.match(await menu.innerText(), /circa\s\d+\sg/); await scheda('Spesa'); assert.match(await menu.innerText(), /circa\s[\d,]+\sk?g/);
     });
+    await passo('versione nuova: avviso e pulsante, non alla prima visita', async () => {
+      // Una copia dell'app servita a parte, che si puo' cambiare mentre la pagina e' aperta.
+      const fs = require('node:fs'), copia = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'piano-')), qui = path.join(__dirname, '..'), altra = PORTA + 100;
+      for (const f of ['index.html', 'style.css', 'sw.js', 'manifest.webmanifest', 'package.json', 'icone', 'js', 'strumenti']) fs.cpSync(path.join(qui, f), path.join(copia, f), { recursive: true });
+      const s2 = spawn(process.execPath, [path.join(copia, 'strumenti/server.js')], { env: { ...process.env, PORTA: altra } }); await new Promise(r => s2.stdout.once('data', r)); const c2 = await b.newContext({ viewport: { width: 360, height: 760 } }), q = await c2.newPage();
+      try {
+        await q.goto(`http://localhost:${altra}/`); await q.waitForFunction(() => !!navigator.serviceWorker.controller); await q.waitForTimeout(500); assert.equal(await q.locator('#novita > *').count(), 0, 'avviso alla prima visita');
+        await q.reload(); await q.waitForTimeout(500); assert.equal(await q.locator('#novita > *').count(), 0, 'avviso senza novita\'');
+        const cambia = (f, x, y) => fs.writeFileSync(path.join(copia, f), fs.readFileSync(path.join(copia, f), 'utf8').replace(x, y)); cambia('index.html', '<title>Piano alimentare', '<title>Versione due'); cambia('sw.js', /VERSIONE = '\w+'/, "VERSIONE = 'due'");
+        await q.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())); await q.getByText('Nuova versione pronta').waitFor(); assert.equal(await q.title(), 'Piano alimentare'); assert.ok((await q.getByRole('button', { name: 'Aggiorna' }).boundingBox()).height >= 43.5); if (FOTO) await q.screenshot({ path: `${FOTO}/novita.png` });
+        await q.locator('#schede').getByText('Persone').click(); assert.equal(await q.locator('#novita button').count(), 1, 'sparito cambiando sezione'); await q.getByRole('button', { name: 'Aggiorna' }).click(); await q.waitForFunction(() => document.title === 'Versione due'); assert.equal(await q.locator('#novita > *').count(), 0);
+      } finally { s2.kill(); await c2.close(); fs.rmSync(copia, { recursive: true }); }
+    });
     assert.deepEqual(errori, []); console.log('Tutto superato');
   } catch (e) { console.error('FALLITO', e, errori); process.exitCode = 1; } finally { srv.kill(); await b.close(); }
 })();

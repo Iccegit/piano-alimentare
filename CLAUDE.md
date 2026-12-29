@@ -34,6 +34,8 @@ Web app in JavaScript senza dipendenze ne' build. Interfaccia e codice in italia
 - Finestre: i pulsanti finali (`.fondo`, messo da `apri`) restano visibili. Nelle alternative i valori stanno in una tabellina con sotto la differenza dalla scelta attuale.
 - La CSP vieta stili in linea: solo classi in `style.css`. Comandi alti almeno 44 px (la prova nel browser lo controlla), nessuno scorrimento laterale a 360 px, tema chiaro e scuro.
 
+- Aggiornamenti: quando il service worker nuovo prende il controllo di una pagina gia' aperta compare "Nuova versione pronta" con "Aggiorna" (`#novita`, fuori da `#vista`). Mai ricaricare da soli: si perderebbe cio' che si sta scrivendo.
+
 ## Concetti del piano
 - Voci con lo stesso giorno, pasto e componente sono alternative; componenti diversi si mangiano insieme.
 - `giorno: null` vale per tutti i giorni; una voce del giorno specifico ha la precedenza.
